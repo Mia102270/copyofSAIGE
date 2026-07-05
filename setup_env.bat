@@ -2,9 +2,9 @@
 setlocal enabledelayedexpansion
 
 :: ============================================================
-:: Script: setup_agent_env.bat
-:: Purpose: Create venv and install agent dependencies
-:: Usage:   setup_agent_env.bat
+:: Script: setup_env.bat
+:: Purpose: Create venv and install dependencies
+:: Usage:   .\setup_env.bat
 :: ============================================================
 
 echo [INFO] Setting up Python virtual environment...
@@ -38,7 +38,8 @@ uv pip install ^
     pydantic ^
     python-dotenv ^
     httpx ^
-    requests
+    requests ^
+    pyyaml ^
 
 :: 5. Install development tools
 echo [INFO] Installing dev tools...
@@ -47,14 +48,6 @@ uv pip install ^
     black ^
     ruff ^
     mypy
-
-:: 6. Generate .env template (optional)
-if not exist ".env" (
-    echo [INFO] Creating .env template...
-    echo # OpenAI Configuration > .env
-    echo OPENAI_API_KEY=your_key_here >> .env
-    echo OPENAI_BASE_URL=your_url_here >> .env
-)
 
 echo.
 echo [SUCCESS] Environment setup complete!

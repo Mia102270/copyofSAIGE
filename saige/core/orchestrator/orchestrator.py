@@ -36,31 +36,31 @@ class Orchestrator:
             config: Configuration dictionary containing:
                 - root_domain: Root session domain name (default: "root")
                 - platform: Agent platform to use (default: "openai")
-                - model: Model name
-                - api_key: API key
-                - base_url: Optional base URL
-                - temperature: Temperature for generation (default: 0.0)
-                - max_retries: Maximum retry attempts (default: 3)
-                - Additional platform-specific parameters
+                - agent_config: Dictionary with agent-specific configuration
+                    - model: Model name
+                    - api_key: API key (can use ${ENV_VAR} syntax)
+                    - base_url: Optional base URL
+                    - temperature: Temperature for generation (default: 0.0)
+                    - max_retries: Maximum retry attempts (default: 3)
+                    - Additional platform-specific parameters
+                - Additional orchestrator-specific parameters
         """
         self.config = config
         
         # Extract config with defaults
         self.root_domain = config.get("root_domain", "root")
         self.platform = config.get("platform", "openai")
-        self.model = config.get("model")
-        self.api_key = config.get("api_key")
-        self.base_url = config.get("base_url")
-        self.temperature = config.get("temperature", 0.0)
-        self.max_retries = config.get("max_retries", 3)
         
-        # Validate required config
-        if not self.model:
-            raise ValueError("'model' is required in config")
-        if not self.api_key:
-            raise ValueError("'api_key' is required in config")
+        # Get agent configuration
+        self.agent_config = config.get("agent_config", {})
         
-        # Base instruction and tools (hardcoded from constants)
+        # Validate required agent config
+        if not self.agent_config.get("model"):
+            raise ValueError("'model' is required in agent_config")
+        if not self.agent_config.get("api_key"):
+            raise ValueError("'api_key' is required in agent_config")
+        
+        # Base instruction and tools
         self.base_instruction = BASE_INSTRUCTION
         self.base_tools = ["create_agent", "activate_agent"]
         
@@ -123,7 +123,6 @@ class Orchestrator:
         session_domain: str,
         instruction: Optional[str] = None,
         tools: Optional[List[str]] = None,
-        **kwargs
     ) -> str:
         """
         Create a new agent with auto-generated ID.
@@ -166,21 +165,16 @@ class Orchestrator:
         # Get agent class dynamically
         agent_class = self._get_agent_class()
         
-        # Build agent parameters from config + overrides
+        # Build agent parameters from agent_config + overrides
         agent_params = {
             "agent_id": agent_id,
             "name": name,
-            "model": self.model,
-            "api_key": self.api_key,
-            "base_url": self.base_url,
             "instruction": merged_instruction,
             "tools": merged_tools,
-            "temperature": self.temperature,
-            "max_retries": self.max_retries,
         }
         
-        # Override with kwargs (user can override any parameter)
-        agent_params.update(kwargs)
+        # Copy all fields from agent_config
+        agent_params.update(self.agent_config)
         
         # Create agent instance
         agent = agent_class(**agent_params)
@@ -221,6 +215,9 @@ class Orchestrator:
         agent = self._agent_index.get(agent_id)
         if agent is None:
             return None
+        
+        if not agent.can_retry():
+            raise RuntimeError(f"Agent '{agent_id}' has exceeded max retries")
         
         agent.reset_for_retry()
         

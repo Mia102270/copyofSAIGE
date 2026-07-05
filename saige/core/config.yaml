@@ -1,0 +1,23 @@
+# workflow_config.yaml
+task_name: "data_analysis"
+task_description: |
+  Analyze the provided dataset and generate insights including:
+  - Data quality assessment
+  - Statistical summaries
+  - Correlation analysis
+  - Key findings and recommendations
+
+max_iterations: 100
+
+orchestrator_config:
+  # Orchestrator settings
+  root_domain: "root"
+  platform: "openai"
+  
+  # Agent configuration
+  agent_config:
+    model: "deepseek-v4-flash"
+    api_key: "{OPENAI_API_KEY}"
+    base_url: "https://app.ppapi.ai/v1"
+    temperature: 0.0
+    max_retries: 3
