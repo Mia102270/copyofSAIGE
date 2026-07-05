@@ -1,0 +1,1 @@
+BASE_INSTRUCTION = "TODO: Add a base instruction for the orchestrator."

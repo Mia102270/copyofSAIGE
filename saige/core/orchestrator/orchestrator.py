@@ -1,0 +1,575 @@
+from typing import Dict, List, Optional, Set, Tuple, Any
+from collections import defaultdict
+from datetime import datetime
+import importlib
+
+from saige.core.agent.base import BaseAgent
+from saige.core.agent.schema import AgentContext, AgentResponse, AgentStatus
+from saige.core.agent.instructions.base import BASE_INSTRUCTION
+
+
+class Orchestrator:
+    """
+    Orchestrator manages session domains and agents.
+    
+    Responsibilities:
+    - Maintain session domain to agent mapping
+    - Create and activate agents
+    - Execute agents with context
+    - Calculate matching scores within visible domains
+    
+    Session domains are flat named strings (e.g., "root.task.plan").
+    """
+    
+    # Agent class registry for dynamic loading
+    _AGENT_CLASSES = {
+        "openai": "saige.core.agent.openai_agent.OpenaiAgent",
+        # "anthropic": "saige.core.agent.anthropic_agent.AnthropicAgent",
+        # "gemini": "saige.core.agent.gemini_agent.GeminiAgent",
+    }
+    
+    def __init__(self, config: Dict[str, Any]):
+        """
+        Initialize orchestrator with configuration.
+        
+        Args:
+            config: Configuration dictionary containing:
+                - root_domain: Root session domain name (default: "root")
+                - platform: Agent platform to use (default: "openai")
+                - model: Model name
+                - api_key: API key
+                - base_url: Optional base URL
+                - temperature: Temperature for generation (default: 0.0)
+                - max_retries: Maximum retry attempts (default: 3)
+                - Additional platform-specific parameters
+        """
+        self.config = config
+        
+        # Extract config with defaults
+        self.root_domain = config.get("root_domain", "root")
+        self.platform = config.get("platform", "openai")
+        self.model = config.get("model")
+        self.api_key = config.get("api_key")
+        self.base_url = config.get("base_url")
+        self.temperature = config.get("temperature", 0.0)
+        self.max_retries = config.get("max_retries", 3)
+        
+        # Validate required config
+        if not self.model:
+            raise ValueError("'model' is required in config")
+        if not self.api_key:
+            raise ValueError("'api_key' is required in config")
+        
+        # Base instruction and tools (hardcoded from constants)
+        self.base_instruction = BASE_INSTRUCTION
+        self.base_tools = ["create_agent", "activate_agent"]
+        
+        # Auto-increment counter for agent IDs
+        self._agent_counter = 0
+        
+        # agent_id -> session_domain mapping
+        self._agent_domains: Dict[str, str] = {}
+        
+        # session_domain -> set of agent_ids
+        self._domain_agents: Dict[str, Set[str]] = defaultdict(set)
+        
+        # agent_id -> Agent instance
+        self._agent_index: Dict[str, BaseAgent] = {}
+        
+        # agent_id -> stored context (persisted instruction + messages)
+        self._agent_contexts: Dict[str, AgentContext] = {}
+        
+        # agent_id -> list of stored responses (maintains history)
+        self._agent_responses: Dict[str, List[AgentResponse]] = defaultdict(list)
+    
+    def _get_agent_class(self) -> type:
+        """
+        Dynamically import and return the agent class based on platform.
+        
+        Returns:
+            Agent class type
+            
+        Raises:
+            ValueError: If platform is not supported
+        """
+        if self.platform not in self._AGENT_CLASSES:
+            supported = ", ".join(self._AGENT_CLASSES.keys())
+            raise ValueError(
+                f"Unsupported platform '{self.platform}'. "
+                f"Supported platforms: {supported}"
+            )
+        
+        module_path, class_name = self._AGENT_CLASSES[self.platform].rsplit(".", 1)
+        module = importlib.import_module(module_path)
+        agent_class = getattr(module, class_name)
+        
+        return agent_class
+    
+    def _get_agent_domain(self, agent_id: str) -> Optional[str]:
+        """
+        Get the session domain of an agent.
+        
+        Args:
+            agent_id: ID of the agent
+            
+        Returns:
+            Session domain name, or None if not found
+        """
+        return self._agent_domains.get(agent_id)
+    
+    def create_agent(
+        self,
+        name: str,
+        session_domain: str,
+        instruction: Optional[str] = None,
+        tools: Optional[List[str]] = None,
+        **kwargs
+    ) -> str:
+        """
+        Create a new agent with auto-generated ID.
+        
+        Args:
+            name: Agent name
+            session_domain: Fully qualified session domain name (e.g., "root.task.plan")
+            instruction: Additional instruction (merged with base_instruction)
+            tools: Additional tools (merged with base_tools)
+            **kwargs: Additional arguments passed to agent (overrides config)
+            
+        Returns:
+            The auto-generated agent ID (e.g., "001")
+        """
+        # Generate agent ID
+        self._agent_counter += 1
+        agent_id = f"{self._agent_counter:03d}"  # 001, 002, 003, ...
+        
+        # Merge base instruction with custom instruction
+        merged_instruction = self.base_instruction
+        if instruction:
+            merged_instruction = self.base_instruction + instruction
+        
+        from saige.core.agent.tools import get_tool_class_by_name
+
+        merged_tools = []
+        for tool_name in self.base_tools:
+            tool_class = get_tool_class_by_name(tool_name)
+            # Base tools are initialized with orchestrator and agent_id, while custom tools are initialized without parameters
+            tool_instance = tool_class(self, agent_id)
+            merged_tools.append(tool_instance)
+        # Merge base tools with custom tools
+        if tools:
+            for tool_name in tools:
+                tool_class = get_tool_class_by_name(tool_name)
+                if tool_class:
+                    tool_instance = tool_class()
+                    merged_tools.append(tool_instance)
+
+        # Get agent class dynamically
+        agent_class = self._get_agent_class()
+        
+        # Build agent parameters from config + overrides
+        agent_params = {
+            "agent_id": agent_id,
+            "name": name,
+            "model": self.model,
+            "api_key": self.api_key,
+            "base_url": self.base_url,
+            "instruction": merged_instruction,
+            "tools": merged_tools,
+            "temperature": self.temperature,
+            "max_retries": self.max_retries,
+        }
+        
+        # Override with kwargs (user can override any parameter)
+        agent_params.update(kwargs)
+        
+        # Create agent instance
+        agent = agent_class(**agent_params)
+        
+        # Store agent domain mapping
+        self._agent_domains[agent_id] = session_domain
+        
+        # Add to domain mapping
+        self._domain_agents[session_domain].add(agent_id)
+        
+        # Add to global index
+        self._agent_index[agent_id] = agent
+        
+        # Persist agent context with instruction
+        self._agent_contexts[agent_id] = AgentContext(
+            instruction=merged_instruction,
+            root_message="",
+            new_message=None
+        )
+        
+        return agent_id
+    
+    def activate_agent(
+        self,
+        agent_id: str,
+        new_message: str,
+    ) -> Optional[BaseAgent]:
+        """
+        Activate an existing agent with new message context.
+        
+        Args:
+            agent_id: ID of the agent to activate
+            new_message: New message to inject into the agent's context
+            
+        Returns:
+            The activated agent, or None if not found
+        """
+        agent = self._agent_index.get(agent_id)
+        if agent is None:
+            return None
+        
+        agent.reset_for_retry()
+        
+        # Update context with new message (preserve instruction and root_message)
+        if agent_id in self._agent_contexts:
+            self._agent_contexts[agent_id].new_message = new_message
+        
+        return agent
+    
+    def get_agent_instruction(self, agent_id: str) -> Optional[str]:
+        """
+        Get the persisted instruction of an agent.
+        
+        Args:
+            agent_id: ID of the agent
+            
+        Returns:
+            The agent's instruction, or None if not found
+        """
+        context = self._agent_contexts.get(agent_id)
+        if context is None:
+            return None
+        return context.instruction
+    
+    def _build_root_message(self, agent_id: str) -> str:
+        """
+        Build root domain system message with visible agent info and matching scores.
+        
+        Args:
+            agent_id: ID of the receiving agent
+            
+        Returns:
+            Formatted root domain system message string
+        """
+        receiver = self._agent_index.get(agent_id)
+        if receiver is None:
+            return ""
+        
+        # Get receiver's session domain
+        receiver_domain = self._get_agent_domain(agent_id)
+        if receiver_domain is None:
+            return ""
+        
+        # Get visible agents
+        visible_agents = self.get_visible_agents(receiver_domain)
+        
+        # Calculate matching scores
+        scores = self.calculate_matching_scores(agent_id)
+        
+        # Build message parts
+        lines = []
+        
+        # Collect agent info
+        agent_infos = []
+        for pub_id, agent in visible_agents.items():
+            if pub_id == agent_id:
+                continue
+            
+            score = scores.get(pub_id, 0.0)
+            is_updated = self._has_agent_updated(pub_id)
+            
+            # Get publisher's domain
+            pub_domain = self._get_agent_domain(pub_id)
+            
+            agent_infos.append({
+                "id": pub_id,
+                "name": agent.name,
+                "domain": pub_domain,
+                "matching_score": score,
+                "is_updated": is_updated
+            })
+        
+        # Sort by matching score descending
+        agent_infos.sort(key=lambda x: x["matching_score"], reverse=True)
+        
+        # Format each agent
+        for info in agent_infos:
+            updated_flag = "[updated]" if info["is_updated"] else "[existing]"
+            lines.append(
+                f"{updated_flag} name: {info['name']}, "
+                f"id: {info['id']}, "
+                f"domain: {info['domain']}, "
+                f"matching_score: {info['matching_score']:.3f}"
+            )
+        
+        return "\n".join(lines)
+    
+    def _has_agent_updated(self, agent_id: str) -> bool:
+        """
+        Check if an agent has new responses.
+        
+        Args:
+            agent_id: ID of the agent to check
+            
+        Returns:
+            True if agent has at least one response
+        """
+        responses = self._agent_responses.get(agent_id, [])
+        return len(responses) > 0
+    
+    def execute_agent(self, agent_id: str) -> Optional[AgentResponse]:
+        """
+        Execute an agent with its stored context.
+        
+        Root message is automatically built before execution.
+        
+        Args:
+            agent_id: ID of the agent to execute
+            
+        Returns:
+            The agent's response or None if not found
+        """
+        agent = self._agent_index.get(agent_id)
+        if agent is None:
+            return None
+        
+        # Get or create context
+        context = self._agent_contexts.get(agent_id)
+        
+        # Build and set root message dynamically
+        context.root_message = self._build_root_message(agent_id)
+        
+        # Execute
+        response = agent.execute(context)
+        
+        # Store response in history
+        if response:
+            self._agent_responses[agent_id].append(response)
+        
+        return response
+    
+    def get_agent_response(self, agent_id: str) -> Optional[AgentResponse]:
+        """Get the last response of an agent."""
+        responses = self._agent_responses.get(agent_id)
+        if responses:
+            return responses[-1]
+        return None
+    
+    def get_agent_response_history(self, agent_id: str) -> List[AgentResponse]:
+        """Get the full response history of an agent."""
+        return self._agent_responses.get(agent_id, [])
+    
+    def get_agent_context(self, agent_id: str) -> Optional[AgentContext]:
+        """Get the full persisted context of an agent."""
+        return self._agent_contexts.get(agent_id)
+    
+    def get_agent_domain(self, agent_id: str) -> Optional[str]:
+        """Get the session domain of an agent."""
+        return self._agent_domains.get(agent_id)
+    
+    def get_visible_domains(
+        self,
+        session_domain: str
+    ) -> Set[str]:
+        """
+        Get all visible domain names for a given session domain.
+        
+        Visibility rules:
+        - Self domain
+        - Root domain
+        - Parent domain (if exists)
+        - Sibling domains (same parent)
+        - First-level child domains
+        
+        Args:
+            session_domain: Fully qualified session domain name
+            
+        Returns:
+            Set of visible domain names
+        """
+        visible = set()
+        visible.add(session_domain)  # Self
+        visible.add(self.root_domain)  # Root
+        
+        if session_domain != self.root_domain:
+            # Get parent
+            parent = self._get_parent_domain(session_domain)
+            if parent:
+                visible.add(parent)  # Parent
+                
+                # Siblings (domains with same parent)
+                for domain in self._domain_agents.keys():
+                    if self._get_parent_domain(domain) == parent:
+                        visible.add(domain)
+            
+            # First-level children
+            for domain in self._domain_agents.keys():
+                if self._get_parent_domain(domain) == session_domain:
+                    visible.add(domain)
+        
+        return visible
+    
+    def get_visible_agents(
+        self,
+        session_domain: str
+    ) -> Dict[str, BaseAgent]:
+        """
+        Get all visible agents for a given session domain.
+        
+        Args:
+            session_domain: Fully qualified session domain name
+            
+        Returns:
+            Dict of agent_id -> Agent instance
+        """
+        visible_domains = self.get_visible_domains(session_domain)
+        
+        agents = {}
+        for domain in visible_domains:
+            for agent_id in self._domain_agents.get(domain, set()):
+                agent = self._agent_index.get(agent_id)
+                if agent:
+                    agents[agent_id] = agent
+        
+        return agents
+    
+    def calculate_matching_scores(
+        self,
+        receiver_agent_id: str
+    ) -> Dict[str, float]:
+        """
+        Calculate matching scores between receiver and all visible publishers.
+        
+        Uses semantic similarity between publisher's response summary and 
+        receiver's instruction.
+        
+        S_ij = MI_ij * (1 - H_i_output) * (1 - H_j_input)
+        
+        Args:
+            receiver_agent_id: ID of the receiving agent
+            
+        Returns:
+            Dict of publisher_id -> matching score
+        """
+        from .utils import compute_matching_score
+        
+        receiver = self._agent_index.get(receiver_agent_id)
+        if receiver is None:
+            return {}
+        
+        # Get receiver's domain
+        receiver_domain = self._get_agent_domain(receiver_agent_id)
+        if receiver_domain is None:
+            return {}
+        
+        # Get receiver's instruction from persisted context
+        receiver_context = self._agent_contexts.get(receiver_agent_id)
+        if receiver_context is None:
+            return {}
+        
+        receiver_instruction = receiver_context.instruction
+        
+        # Get visible agents
+        visible_agents = self.get_visible_agents(receiver_domain)
+        
+        scores = {}
+        for pub_id, publisher in visible_agents.items():
+            # Skip self
+            if pub_id == receiver_agent_id:
+                continue
+            
+            # Get publisher's last response
+            pub_response = self.get_agent_response(pub_id)
+            if pub_response is None:
+                continue
+            
+            publisher_summary = pub_response.summary
+            
+            # Compute matching score
+            score = compute_matching_score(
+                publisher_summary,
+                receiver_instruction
+            )
+            
+            if score > 0:
+                scores[pub_id] = score
+        
+        return scores
+    
+    def get_agent(self, agent_id: str) -> Optional[BaseAgent]:
+        """Get an agent by ID."""
+        return self._agent_index.get(agent_id)
+    
+    def get_agents_by_domain(self, session_domain: str) -> List[BaseAgent]:
+        """Get all agents in a specific domain."""
+        agents = []
+        for agent_id in self._domain_agents.get(session_domain, set()):
+            agent = self._agent_index.get(agent_id)
+            if agent:
+                agents.append(agent)
+        return agents
+    
+    def get_all_agents(self) -> Dict[str, BaseAgent]:
+        """Get all registered agents."""
+        return dict(self._agent_index)
+    
+    def get_domain_agents(self) -> Dict[str, Set[str]]:
+        """Get all domain to agent mappings."""
+        return dict(self._domain_agents)
+    
+    def get_all_domains(self) -> Set[str]:
+        """Get all registered domains."""
+        return set(self._domain_agents.keys())
+    
+    def get_agent_statistics(self, agent_id: str) -> Optional[Dict[str, Any]]:
+        """Get statistics for a specific agent."""
+        agent = self._agent_index.get(agent_id)
+        if agent is None:
+            return None
+        
+        if hasattr(agent, 'get_statistics'):
+            return agent.get_statistics()
+        
+        return {}
+    
+    def get_all_agent_statistics(self) -> Dict[str, Dict[str, Any]]:
+        """Get statistics for all agents."""
+        stats = {}
+        for agent_id, agent in self._agent_index.items():
+            if hasattr(agent, 'get_statistics'):
+                stats[agent_id] = agent.get_statistics()
+        return stats
+    
+    def _get_parent_domain(self, domain: str) -> Optional[str]:
+        """Get parent domain name."""
+        if domain == self.root_domain or "." not in domain:
+            return None
+        
+        # Remove last component
+        parts = domain.split(".")
+        return ".".join(parts[:-1])
+    
+    def _get_depth(self, domain: str) -> int:
+        """Get depth of a domain in the hierarchy."""
+        if domain == self.root_domain:
+            return 0
+        return len(domain.split("."))
+    
+    def clear_agent_responses(self) -> None:
+        """Clear all stored agent responses."""
+        self._agent_responses.clear()
+    
+    def clear_agent_contexts(self) -> None:
+        """Clear all stored agent contexts."""
+        self._agent_contexts.clear()
+    
+    def __repr__(self) -> str:
+        return (
+            f"Orchestrator(agents={len(self._agent_index)}, "
+            f"domains={len(self._domain_agents)}, "
+            f"platform={self.platform})"
+        )
