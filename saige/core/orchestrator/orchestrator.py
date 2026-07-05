@@ -2,6 +2,7 @@ from typing import Dict, List, Optional, Set, Tuple, Any
 from collections import defaultdict
 from datetime import datetime
 import importlib
+import copy
 
 from saige.core.agent.base import BaseAgent
 from saige.core.agent.schema import AgentContext, AgentResponse, AgentStatus
@@ -81,6 +82,11 @@ class Orchestrator:
         
         # agent_id -> list of stored responses (maintains history)
         self._agent_responses: Dict[str, List[AgentResponse]] = defaultdict(list)
+        
+        # Track response lengths for each receiver-publisher pair
+        # receiver_id -> {publisher_id: last_seen_response_count}
+        # This tracks how many responses each receiver has seen from each publisher
+        self._receiver_publisher_response_counts: Dict[str, Dict[str, int]] = {}
     
     def _get_agent_class(self) -> type:
         """
@@ -194,6 +200,11 @@ class Orchestrator:
             root_message="",
             new_message=None
         )
+
+        self._agent_responses[agent_id] = []  # Initialize empty response history
+        
+        # Initialize receiver-publisher tracking for this agent
+        self._receiver_publisher_response_counts[agent_id] = {}
         
         return agent_id
     
@@ -242,6 +253,43 @@ class Orchestrator:
             return None
         return context.instruction
     
+    def _update_receiver_publisher_counts(self, receiver_id: str, publisher_ids: List[str]) -> None:
+        """
+        Update the response count tracking for a receiver seeing publishers.
+        
+        Args:
+            receiver_id: ID of the receiver agent
+            publisher_ids: List of publisher agent IDs that are visible
+        """
+        if receiver_id not in self._receiver_publisher_response_counts:
+            self._receiver_publisher_response_counts[receiver_id] = {}
+        
+        for publisher_id in publisher_ids:
+            # Store the current response count of the publisher
+            current_count = len(self._agent_responses.get(publisher_id, []))
+            self._receiver_publisher_response_counts[receiver_id][publisher_id] = current_count
+    
+    def _has_agent_updated_for_receiver(self, receiver_id: str, publisher_id: str) -> bool:
+        """
+        Check if a publisher has been updated since the receiver last saw it.
+        
+        Args:
+            receiver_id: ID of the receiver agent
+            publisher_id: ID of the publisher agent
+            
+        Returns:
+            True if publisher has new responses since receiver last checked
+        """
+        # Get the last seen count for this receiver-publisher pair
+        receiver_counts = self._receiver_publisher_response_counts.get(receiver_id, {})
+        last_seen_count = receiver_counts.get(publisher_id, 0)
+        
+        # Get current response count
+        current_count = len(self._agent_responses.get(publisher_id, []))
+        
+        # Check if there are new responses
+        return current_count > last_seen_count
+    
     def _build_root_message(self, agent_id: str) -> str:
         """
         Build root domain system message with visible agent info and matching scores.
@@ -272,12 +320,17 @@ class Orchestrator:
         
         # Collect agent info
         agent_infos = []
+        publisher_ids = []
+        
         for pub_id, agent in visible_agents.items():
             if pub_id == agent_id:
                 continue
             
+            publisher_ids.append(pub_id)
             score = scores.get(pub_id, 0.0)
-            is_updated = self._has_agent_updated(pub_id)
+            
+            # Check if publisher has been updated for this receiver
+            is_updated = self._has_agent_updated_for_receiver(agent_id, pub_id)
             
             # Get publisher's domain
             pub_domain = self._get_agent_domain(pub_id)
@@ -289,6 +342,9 @@ class Orchestrator:
                 "matching_score": score,
                 "is_updated": is_updated
             })
+        
+        # Update the receiver-publisher tracking with current response counts
+        self._update_receiver_publisher_counts(agent_id, publisher_ids)
         
         # Sort by matching score descending
         agent_infos.sort(key=lambda x: x["matching_score"], reverse=True)
@@ -304,19 +360,6 @@ class Orchestrator:
             )
         
         return "\n".join(lines)
-    
-    def _has_agent_updated(self, agent_id: str) -> bool:
-        """
-        Check if an agent has new responses.
-        
-        Args:
-            agent_id: ID of the agent to check
-            
-        Returns:
-            True if agent has at least one response
-        """
-        responses = self._agent_responses.get(agent_id, [])
-        return len(responses) > 0
     
     def execute_agent(self, agent_id: str) -> Optional[AgentResponse]:
         """
@@ -343,9 +386,12 @@ class Orchestrator:
         # Execute
         response = agent.execute(context)
         
-        # Store response in history
-        if response:
-            self._agent_responses[agent_id].append(response)
+        if agent.get_status() == AgentStatus.WAITING:
+            assert response.result == "waiting", "Agent status is WAITING but response result is not 'waiting'"
+
+        agent.set_status(response.result)
+
+        self._agent_responses[agent_id].append(response)
         
         return response
     
@@ -474,13 +520,13 @@ class Orchestrator:
         visible_agents = self.get_visible_agents(receiver_domain)
         
         scores = {}
-        for pub_id, publisher in visible_agents.items():
+        for publisher_agent_id, publisher in visible_agents.items():
             # Skip self
-            if pub_id == receiver_agent_id:
+            if publisher_agent_id == receiver_agent_id:
                 continue
             
             # Get publisher's last response
-            pub_response = self.get_agent_response(pub_id)
+            pub_response = self.get_agent_response(publisher_agent_id)
             if pub_response is None:
                 continue
             
@@ -493,7 +539,7 @@ class Orchestrator:
             )
             
             if score > 0:
-                scores[pub_id] = score
+                scores[publisher_agent_id] = score
         
         return scores
     
@@ -528,10 +574,15 @@ class Orchestrator:
         if agent is None:
             return None
         
+        stats = {}
         if hasattr(agent, 'get_statistics'):
-            return agent.get_statistics()
+            stats.update(agent.get_statistics())
         
-        return {}
+        # Add receiver-publisher tracking stats
+        if agent_id in self._receiver_publisher_response_counts:
+            stats["receiver_publisher_counts"] = self._receiver_publisher_response_counts[agent_id]
+        
+        return stats
     
     def get_all_agent_statistics(self) -> Dict[str, Dict[str, Any]]:
         """Get statistics for all agents."""
@@ -540,6 +591,15 @@ class Orchestrator:
             if hasattr(agent, 'get_statistics'):
                 stats[agent_id] = agent.get_statistics()
         return stats
+    
+    def get_receiver_publisher_counts(self) -> Dict[str, Dict[str, int]]:
+        """
+        Get the receiver-publisher response count tracking matrix.
+        
+        Returns:
+            Dictionary mapping receiver_id -> {publisher_id: last_seen_response_count}
+        """
+        return dict(self._receiver_publisher_response_counts)
     
     def _get_parent_domain(self, domain: str) -> Optional[str]:
         """Get parent domain name."""
@@ -555,14 +615,6 @@ class Orchestrator:
         if domain == self.root_domain:
             return 0
         return len(domain.split("."))
-    
-    def clear_agent_responses(self) -> None:
-        """Clear all stored agent responses."""
-        self._agent_responses.clear()
-    
-    def clear_agent_contexts(self) -> None:
-        """Clear all stored agent contexts."""
-        self._agent_contexts.clear()
     
     def __repr__(self) -> str:
         return (

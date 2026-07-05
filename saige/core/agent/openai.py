@@ -188,11 +188,9 @@ class OpenaiAgent(BaseAgent):
             # Parse and build response
             self._last_response = self._parse_structured_response(last_response)
             
-            self.status = self._last_response.result
             return response
             
         except Exception as e:
-            self.status = AgentStatus.FAILED
             error_response = AgentResponse(
                 result="failed",
                 summary="Error occurred during execution",

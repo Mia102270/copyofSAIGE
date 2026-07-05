@@ -62,6 +62,9 @@ Returns:
             tools: Optional[list[str]] = None
         ) -> str:
             try:
+                # Set current agent to waiting state while creating a new agent
+                current_agent = self.orchestrator.get_agent(self.agent_id)
+                current_agent.set_status("waiting")
                 # Get current agent's domain
                 current_domain = self.orchestrator.get_agent_domain(self.agent_id)
                 if current_domain is None:

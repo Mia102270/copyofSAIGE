@@ -92,6 +92,9 @@ Returns:
         @tool(self.__class__.get_name(), description=self.__class__.get_description())
         def activate_agent(agent_id: str, new_message: str) -> str:
             try:
+                # Set current agent to waiting state while activating a new agent
+                current_agent = self.orchestrator.get_agent(self.agent_id)
+                current_agent.set_status("waiting")
                 # Check if target agent exists
                 target_agent = self.orchestrator.get_agent(agent_id)
                 if target_agent is None:
@@ -103,11 +106,8 @@ Returns:
                     raise ValueError(f"Agent '{agent_id}' has no domain assigned")
                 
                 if not self._is_allowed_domain(target_domain):
-                    current_domain = self.orchestrator.get_agent_domain(self.agent_id)
                     raise PermissionError(
-                        f"Cannot activate agent '{agent_id}' in domain '{target_domain}'. "
-                        f"Current agent domain '{current_domain}'. "
-                        f"Only sub-domains, sibling domains, and same domain are allowed."
+                        f"Cannot activate agent '{agent_id}' in domain '{target_domain}'. Only sub-domains, sibling domains, and same domain are allowed."
                     )
                 
                 # Activate agent

@@ -9,6 +9,8 @@ class AgentStatus(Enum):
     RUNNING = "running"
     SUCCESS = "success"
     FAILED = "failed"
+    WAITING = "waiting"
+    DEAD = "dead"
 
 
 @dataclass

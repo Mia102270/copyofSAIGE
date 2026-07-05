@@ -11,6 +11,7 @@ class BaseAgent(ABC):
     def __init__(
         self,
         agent_id: str,
+        name: str,
         model: str,
         instruction: Optional[str] = None,
         tools: Optional[List[BaseTool]] = None,
@@ -20,6 +21,7 @@ class BaseAgent(ABC):
     ):
         # Core attributes
         self.agent_id = agent_id
+        self.name = name
         self.model = model
         self.instruction = instruction
         self.tools = [tool.get_implementation() for tool in tools] if tools else []

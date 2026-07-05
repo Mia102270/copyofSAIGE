@@ -8,6 +8,8 @@ task_description: |
   - Key findings and recommendations
 
 max_iterations: 100
+log_file: "./session_id/log.json"
+max_workers: 4
 
 orchestrator_config:
   # Orchestrator settings
