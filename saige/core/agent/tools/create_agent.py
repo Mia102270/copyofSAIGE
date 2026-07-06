@@ -3,6 +3,7 @@ from langchain.tools import tool
 
 from saige.core.orchestrator import Orchestrator
 from saige.core.agent.tools import BaseTool
+from saige.core.agent.schema import AgentStatus
 
 
 class CreateAgentTool(BaseTool):
@@ -63,8 +64,8 @@ Returns:
         ) -> str:
             try:
                 # Set current agent to waiting state while creating a new agent
-                current_agent = self.orchestrator.get_agent(self.agent_id)
-                current_agent.set_status("waiting")
+                self.orchestrator.set_agent_status(self.agent_id, AgentStatus.WAITING)
+                
                 # Get current agent's domain
                 current_domain = self.orchestrator.get_agent_domain(self.agent_id)
                 if current_domain is None:

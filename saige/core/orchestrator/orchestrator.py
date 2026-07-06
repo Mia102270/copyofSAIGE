@@ -18,6 +18,8 @@ class Orchestrator:
     - Create and activate agents
     - Execute agents with context
     - Calculate matching scores within visible domains
+    - Manage agent status and retry counts
+    - Monitor token usage and enforce limits
     
     Session domains are flat named strings (e.g., "root.task.plan").
     """
@@ -37,12 +39,13 @@ class Orchestrator:
             config: Configuration dictionary containing:
                 - root_domain: Root session domain name (default: "root")
                 - platform: Agent platform to use (default: "openai")
+                - max_retries: Maximum retry attempts for all agents (default: 3)
+                - max_total_tokens: Maximum total tokens allowed per agent (default: None, no limit)
                 - agent_config: Dictionary with agent-specific configuration
                     - model: Model name
-                    - api_key: API key (can use ${ENV_VAR} syntax)
+                    - api_key: API key
                     - base_url: Optional base URL
                     - temperature: Temperature for generation (default: 0.0)
-                    - max_retries: Maximum retry attempts (default: 3)
                     - Additional platform-specific parameters
                 - Additional orchestrator-specific parameters
         """
@@ -51,6 +54,8 @@ class Orchestrator:
         # Extract config with defaults
         self.root_domain = config.get("root_domain", "root")
         self.platform = config.get("platform", "openai")
+        self.max_retries = config.get("max_retries", 3)
+        self.max_total_tokens = config.get("max_total_tokens", None)  # None means no limit
         
         # Get agent configuration
         self.agent_config = config.get("agent_config", {})
@@ -82,6 +87,12 @@ class Orchestrator:
         
         # agent_id -> list of stored responses (maintains history)
         self._agent_responses: Dict[str, List[AgentResponse]] = defaultdict(list)
+        
+        # agent_id -> current status (managed by orchestrator)
+        self._agent_status: Dict[str, AgentStatus] = {}
+        
+        # agent_id -> retry count (managed by orchestrator)
+        self._agent_retry_counts: Dict[str, int] = {}
         
         # Track response lengths for each receiver-publisher pair
         # receiver_id -> {publisher_id: last_seen_response_count}
@@ -138,7 +149,6 @@ class Orchestrator:
             session_domain: Fully qualified session domain name (e.g., "root.task.plan")
             instruction: Additional instruction (merged with base_instruction)
             tools: Additional tools (merged with base_tools)
-            **kwargs: Additional arguments passed to agent (overrides config)
             
         Returns:
             The auto-generated agent ID (e.g., "001")
@@ -206,6 +216,10 @@ class Orchestrator:
         # Initialize receiver-publisher tracking for this agent
         self._receiver_publisher_response_counts[agent_id] = {}
         
+        # Initialize agent status and retry count
+        self._agent_status[agent_id] = AgentStatus.PENDING
+        self._agent_retry_counts[agent_id] = 0
+        
         return agent_id
     
     def activate_agent(
@@ -227,10 +241,12 @@ class Orchestrator:
         if agent is None:
             return None
         
-        if not agent.can_retry():
-            raise RuntimeError(f"Agent '{agent_id}' has exceeded max retries")
+        # Check if agent can be retried
+        if not self.can_retry(agent_id):
+            raise RuntimeError(f"Agent '{agent_id}' has exceeded max retries ({self.max_retries})")
         
-        agent.reset_for_retry()
+        # Reset agent state for retry
+        self.reset_for_retry(agent_id)
         
         # Update context with new message (preserve instruction and root_message)
         if agent_id in self._agent_contexts:
@@ -361,6 +377,43 @@ class Orchestrator:
         
         return "\n".join(lines)
     
+    def _check_token_limit(self, agent_id: str) -> bool:
+        """
+        Check if an agent has exceeded the token limit.
+        
+        Args:
+            agent_id: ID of the agent to check
+            
+        Returns:
+            True if token limit is exceeded, False otherwise
+            
+        Raises:
+            RuntimeError: If agent exceeds token limit and is marked DEAD
+        """
+        # If no limit is set, always return False (not exceeded)
+        if self.max_total_tokens is None:
+            return False
+        
+        # Get agent statistics
+        stats = self.get_agent_statistics(agent_id)
+        if stats is None:
+            return False
+        
+        # Get total tokens used
+        total_tokens = stats.get("total_tokens", 0)
+        
+        # Check if limit is exceeded
+        if total_tokens > self.max_total_tokens:
+            # Mark agent as DEAD
+            self.set_agent_status(agent_id, AgentStatus.DEAD)
+            # Raise exception to trigger circuit breaker
+            raise RuntimeError(
+                f"Agent '{agent_id}' has exceeded token limit. "
+                f"Total tokens: {total_tokens}, Limit: {self.max_total_tokens}"
+            )
+        
+        return False
+    
     def execute_agent(self, agent_id: str) -> Optional[AgentResponse]:
         """
         Execute an agent with its stored context.
@@ -372,11 +425,21 @@ class Orchestrator:
             
         Returns:
             The agent's response or None if not found
+            
+        Raises:
+            RuntimeError: If agent exceeds token limit
         """
         agent = self._agent_index.get(agent_id)
         if agent is None:
             return None
         
+        # Check if agent is DEAD before execution
+        if self.get_agent_status(agent_id) == AgentStatus.DEAD:
+            raise RuntimeError(f"Agent '{agent_id}' is DEAD and cannot be executed")
+        
+        # Update status to RUNNING
+        self.set_agent_status(agent_id, AgentStatus.RUNNING)
+
         # Get or create context
         context = self._agent_contexts.get(agent_id)
         
@@ -384,16 +447,40 @@ class Orchestrator:
         context.root_message = self._build_root_message(agent_id)
         
         # Execute
-        response = agent.execute(context)
-        
-        if agent.get_status() == AgentStatus.WAITING:
-            assert response.result == "waiting", "Agent status is WAITING but response result is not 'waiting'"
-
-        agent.set_status(response.result)
-
-        self._agent_responses[agent_id].append(response)
-        
-        return response
+        try:
+            response = agent.execute(context)
+            
+            # Update status based on response
+            if response.result == "waiting":
+                self.set_agent_status(agent_id, AgentStatus.WAITING)
+            else:
+                # Map result to status
+                status_map = {
+                    "success": AgentStatus.SUCCESS,
+                    "failed": AgentStatus.FAILED,
+                    "waiting": AgentStatus.WAITING,
+                }
+                self.set_agent_status(agent_id, status_map.get(response.result))
+            
+            # Store response
+            self._agent_responses[agent_id].append(response)
+            
+            # Check token limit after execution
+            self._check_token_limit(agent_id)
+            
+            return response
+            
+        except Exception as e:
+            # Handle execution error
+            self.set_agent_status(agent_id, AgentStatus.FAILED)
+            
+            error_response = AgentResponse(
+                result="error",
+                summary="Execution error",
+                output=f"Error: {str(e)}"
+            )
+            self._agent_responses[agent_id].append(error_response)
+            return error_response
     
     def get_agent_response(self, agent_id: str) -> Optional[AgentResponse]:
         """Get the last response of an agent."""
@@ -578,10 +665,6 @@ class Orchestrator:
         if hasattr(agent, 'get_statistics'):
             stats.update(agent.get_statistics())
         
-        # Add receiver-publisher tracking stats
-        if agent_id in self._receiver_publisher_response_counts:
-            stats["receiver_publisher_counts"] = self._receiver_publisher_response_counts[agent_id]
-        
         return stats
     
     def get_all_agent_statistics(self) -> Dict[str, Dict[str, Any]]:
@@ -600,6 +683,42 @@ class Orchestrator:
             Dictionary mapping receiver_id -> {publisher_id: last_seen_response_count}
         """
         return dict(self._receiver_publisher_response_counts)
+    
+    def get_agent_status(self, agent_id: str) -> Optional[AgentStatus]:
+        """Get the current status of an agent."""
+        return self._agent_status.get(agent_id)
+    
+    def set_agent_status(self, agent_id: str, status: AgentStatus):
+        """Set the current status of an agent."""
+        self._agent_status[agent_id] = status
+    
+    def get_agent_retry_count(self, agent_id: str) -> Optional[int]:
+        """Get the retry count of an agent."""
+        return self._agent_retry_counts.get(agent_id)
+    
+    def can_retry(self, agent_id: str) -> bool:
+        """Check if an agent can be retried."""
+        retry_count = self._agent_retry_counts.get(agent_id, 0)
+        return retry_count < self.max_retries
+    
+    def reset_for_retry(self, agent_id: str):
+        """Reset agent state for retry (increment retry count, set status to PENDING)."""
+        if agent_id in self._agent_retry_counts:
+            self._agent_retry_counts[agent_id] += 1
+        self.set_agent_status(agent_id, AgentStatus.PENDING)
+    
+    def get_agent_state(self, agent_id: str) -> Optional[Dict[str, Any]]:
+        """Get full state information for an agent."""
+        if agent_id not in self._agent_index:
+            return None
+        
+        return {
+            "status": self.get_agent_status(agent_id),
+            "retry_count": self.get_agent_retry_count(agent_id),
+            "max_retries": self.max_retries,
+            "domain": self._agent_domains.get(agent_id),
+            "response_count": len(self._agent_responses.get(agent_id, [])),
+        }
     
     def _get_parent_domain(self, domain: str) -> Optional[str]:
         """Get parent domain name."""

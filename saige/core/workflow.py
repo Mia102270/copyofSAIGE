@@ -31,6 +31,7 @@ class WorkFlow:
             workflow_config: Configuration dictionary containing:
                 - task_name: Name of the task (e.g., "analyze_data")
                 - task_description: Description of the task
+                - root_agent_tools: List of tool names for the root agent (optional)
                 - orchestrator_config: Configuration for Orchestrator
                 - max_iterations: Maximum iterations before forced stop (default: 1000)
                 - log_file: Path to log file
@@ -41,6 +42,7 @@ class WorkFlow:
         # Extract task info
         self.task_name = workflow_config.get("task_name")
         self.task_description = workflow_config.get("task_description")
+        self.root_agent_tools = workflow_config.get("root_agent_tools", [])
         self.orchestrator_config = workflow_config.get("orchestrator_config", {})
         self.max_iterations = workflow_config.get("max_iterations", 1000)
         self.log_file = workflow_config.get("log_file", "./log.json")
@@ -60,6 +62,8 @@ class WorkFlow:
         self._iteration_count = 0
         self._execution_queue: List[str] = []  # Queue of agent IDs to execute
         self._lock = threading.Lock()
+        self._should_terminate = False  # Flag for immediate termination
+        self._current_iteration_agents = set()  # Track agents executed in current iteration
         self.logger = logging.getLogger(__name__)
         
         # Ensure log directory exists
@@ -81,14 +85,16 @@ class WorkFlow:
         # Create orchestrator
         self.orchestrator = Orchestrator(self.orchestrator_config)
         
-        # Build root domain
-        root_domain = f"root.{self.task_name}"
+        # Build root domain - use root.{task_name} as the task domain
+        # The actual root domain "root" has no agents directly
+        self.task_domain = f"root.{self.task_name}"
         
-        # Create root agent with task description as instruction
+        # Create root agent with task description as instruction and tools
         self.root_agent_id = self.orchestrator.create_agent(
             name=f"{self.task_name}_agent",
-            session_domain=root_domain,
-            instruction=self.task_description
+            session_domain=self.task_domain,
+            instruction=self.task_description,
+            tools=self.root_agent_tools if self.root_agent_tools else None
         )
         
         # Initialize execution queue with root agent
@@ -97,16 +103,36 @@ class WorkFlow:
         self.logger.info(
             f"Workflow initialized: task='{self.task_name}', "
             f"root_agent_id='{self.root_agent_id}', "
-            f"domain='{root_domain}'"
+            f"domain='{self.task_domain}', "
+            f"tools={self.root_agent_tools}"
         )
+    
+    def _check_dead_agents(self) -> bool:
+        """
+        Check if any agent is in DEAD status.
+        
+        Returns:
+            True if any agent is DEAD, False otherwise
+        """
+        if not self.orchestrator:
+            return False
+        
+        all_agents = self.orchestrator.get_all_agents()
+        for agent_id in all_agents:
+            status = self.orchestrator.get_agent_status(agent_id)
+            if status == AgentStatus.DEAD:
+                self.logger.error(f"Agent {agent_id} is DEAD. Terminating workflow immediately.")
+                return True
+        
+        return False
     
     def _check_termination(self) -> bool:
         """
         Check if workflow should terminate.
         
         Termination conditions:
+        - Any agent is DEAD (circuit breaker triggered) - immediate termination
         - Root agent status is SUCCESS, FAILED, or DEAD
-        - Any agent status is DEAD (circuit breaker triggered)
         
         Returns:
             True if workflow should terminate, False otherwise
@@ -114,46 +140,90 @@ class WorkFlow:
         if not self.orchestrator or not self.root_agent_id:
             return True
         
-        # Check all agents for DEAD status
-        all_agents = self.orchestrator.get_all_agents()
-        for agent_id, agent in all_agents.items():
-            if agent.status == AgentStatus.DEAD:
-                self.logger.error(f"Agent {agent_id} is DEAD. Terminating workflow.")
-                return True
-        
-        # Check root agent status
-        root_agent = self.orchestrator.get_agent(self.root_agent_id)
-        if root_agent is None:
+        # Check for DEAD agents first (immediate termination)
+        if self._check_dead_agents():
+            self._should_terminate = True
             return True
         
-        # Check root agent status
-        status = root_agent.status
-        return status in [AgentStatus.SUCCESS, AgentStatus.FAILED, AgentStatus.DEAD]
+        # Check root agent status via orchestrator
+        root_status = self.orchestrator.get_agent_status(self.root_agent_id)
+        if root_status is None:
+            return True
+        
+        # Terminal statuses for root agent
+        return root_status in [AgentStatus.SUCCESS, AgentStatus.FAILED, AgentStatus.DEAD]
     
     def _get_parent_domain(self, domain: str) -> Optional[str]:
-        """Get parent domain name."""
-        if not domain or "." not in domain:
-            return None
-        parts = domain.split(".")
-        return ".".join(parts[:-1])
-    
-    def _build_domain_graph(self) -> Dict[str, Set[str]]:
         """
-        Build a graph of domains based on visibility relationships.
+        Get parent domain name.
         
+        Args:
+            domain: Domain name (e.g., "root.task.plan")
+            
         Returns:
-            Dictionary mapping domain to set of connected domains
+            Parent domain, or None if no parent exists or domain is root
         """
-        if not self.orchestrator:
+        if not domain:
+            return None
+        
+        # Root domain has no parent
+        if domain == "root":
+            return None
+        
+        parts = domain.split(".")
+        # If domain is task domain (root.task_name), its parent is "root"
+        if len(parts) == 2 and parts[0] == "root":
+            return None
+        
+        # For sub-domains (root.task.plan), parent is root.task
+        if len(parts) > 2:
+            return ".".join(parts[:-1])
+        
+        return None
+    
+    def _is_task_domain(self, domain: str) -> bool:
+        """
+        Check if a domain is a task domain (direct child of root).
+        
+        Args:
+            domain: Domain name
+            
+        Returns:
+            True if domain is root.{task_name}
+        """
+        if not domain:
+            return False
+        parts = domain.split(".")
+        return len(parts) == 2 and parts[0] == "root"
+    
+    def _build_visible_domain_graph(self, agent_ids: List[str]) -> Dict[str, Set[str]]:
+        """
+        Build a graph of domains based on visibility relationships for given agents.
+        
+        Args:
+            agent_ids: List of agent IDs to consider
+            
+        Returns:
+            Dictionary mapping domain to set of visible domains
+        """
+        if not self.orchestrator or not agent_ids:
             return {}
         
-        all_domains = self.orchestrator.get_all_domains()
-        graph = defaultdict(set)
+        # Get unique domains from the agent list
+        domains = set()
+        for agent_id in agent_ids:
+            domain = self.orchestrator.get_agent_domain(agent_id)
+            if domain:
+                domains.add(domain)
         
-        for domain in all_domains:
-            # Get visible domains for this domain
+        # Build graph using visibility rules for each domain
+        graph = defaultdict(set)
+        for domain in domains:
             visible_domains = self.orchestrator.get_visible_domains(domain)
-            graph[domain].update(visible_domains)
+            # Only include visible domains that are in our set
+            for visible_domain in visible_domains:
+                if visible_domain in domains:
+                    graph[domain].add(visible_domain)
         
         return dict(graph)
     
@@ -192,12 +262,13 @@ class WorkFlow:
         
         return components
     
-    def _get_agents_for_component(self, component_domains: Set[str]) -> List[str]:
+    def _get_agents_for_component(self, component_domains: Set[str], all_agent_ids: List[str]) -> List[str]:
         """
         Get all agents that belong to a component's domains.
         
         Args:
             component_domains: Set of domain names in the component
+            all_agent_ids: List of all agent IDs to filter from
             
         Returns:
             List of agent IDs sorted by priority
@@ -205,13 +276,12 @@ class WorkFlow:
         if not self.orchestrator:
             return []
         
-        agents = []
-        for domain in component_domains:
-            domain_agents = self.orchestrator.get_domain_agents().get(domain, set())
-            agents.extend(domain_agents)
-        
-        # Deduplicate
-        agent_ids = list(set(agents))
+        # Filter agents that belong to the component domains
+        agent_ids = []
+        for agent_id in all_agent_ids:
+            domain = self.orchestrator.get_agent_domain(agent_id)
+            if domain in component_domains:
+                agent_ids.append(agent_id)
         
         # Sort by priority: PENDING > WAITING > others
         pending_agents = []
@@ -219,13 +289,13 @@ class WorkFlow:
         other_agents = []
         
         for agent_id in agent_ids:
-            agent = self.orchestrator.get_agent(agent_id)
-            if agent is None:
+            status = self.orchestrator.get_agent_status(agent_id)
+            if status is None:
                 continue
             
-            if agent.status == AgentStatus.PENDING:
+            if status == AgentStatus.PENDING:
                 pending_agents.append(agent_id)
-            elif agent.status == AgentStatus.WAITING:
+            elif status == AgentStatus.WAITING:
                 waiting_agents.append(agent_id)
             else:
                 other_agents.append(agent_id)
@@ -243,81 +313,122 @@ class WorkFlow:
         # Combine: PENDING first, then WAITING, then others
         return pending_agents + waiting_agents + other_agents
     
-    def _build_execution_batches(self) -> List[List[str]]:
+    def _collect_ready_agents(self) -> List[str]:
         """
-        Build batches of agents to execute in parallel.
+        Collect all agents that are ready to execute (PENDING or WAITING).
         
-        Each batch represents one connected component, with agents sorted by priority.
+        This includes:
+        1. All PENDING agents (created but not yet executed)
+        2. WAITING agents whose subdomains have all completed
         
         Returns:
-            List of batches, each batch is a list of agent IDs
+            List of agent IDs sorted by priority (PENDING > WAITING, then by depth)
         """
         if not self.orchestrator:
             return []
         
-        # Build domain graph
-        domain_graph = self._build_domain_graph()
+        all_agent_ids = list(self.orchestrator.get_all_agents().keys())
         
-        # Find connected components
-        components = self._find_connected_components(domain_graph)
+        # Separate PENDING and WAITING agents
+        pending_agents = []
+        waiting_agents = []
         
-        # For each component, get agents
-        batches = []
-        for component in components:
-            agents = self._get_agents_for_component(component)
-            if agents:
-                batches.append(agents)
+        for agent_id in all_agent_ids:
+            status = self.orchestrator.get_agent_status(agent_id)
+            if status is None:
+                continue
+            
+            if status == AgentStatus.PENDING:
+                pending_agents.append(agent_id)
+            elif status == AgentStatus.WAITING:
+                # Check if this WAITING agent can be executed
+                if self._is_waiting_agent_ready(agent_id):
+                    waiting_agents.append(agent_id)
         
-        return batches
+        # Sort by priority: depth (descending) then agent_id (ascending)
+        def sort_key(agent_id):
+            domain = self.orchestrator.get_agent_domain(agent_id) or ""
+            depth = len(domain.split(".")) if domain else 0
+            return (-depth, int(agent_id))
+        
+        pending_agents.sort(key=sort_key)
+        waiting_agents.sort(key=sort_key)
+        
+        # PENDING agents first, then WAITING agents
+        return pending_agents + waiting_agents
     
-    def _check_subdomain_completion_and_enqueue(self) -> None:
+    def _is_waiting_agent_ready(self, agent_id: str) -> bool:
         """
-        Check if all agents in subdomains have completed.
+        Check if a WAITING agent is ready to execute.
         
-        If all agents in a subdomain are in terminal states (SUCCESS or FAILED),
-        the parent domain agent (if WAITING) should be enqueued.
+        A WAITING agent is ready when ALL agents in its subdomains
+        are in terminal states (SUCCESS, FAILED, or DEAD).
+        
+        Args:
+            agent_id: ID of the agent to check
+            
+        Returns:
+            True if the agent is ready, False otherwise
+        """
+        if not self.orchestrator:
+            return False
+        
+        # Get the agent's domain
+        agent_domain = self.orchestrator.get_agent_domain(agent_id)
+        if not agent_domain:
+            return False
+        
+        # Get all child domains of this agent's domain
+        all_domains = self.orchestrator.get_all_domains()
+        child_domains = []
+        
+        for domain in all_domains:
+            if self._get_parent_domain(domain) == agent_domain:
+                child_domains.append(domain)
+        
+        # If no child domains, the agent is ready (no dependencies)
+        if not child_domains:
+            return True
+        
+        # Check if all agents in child domains are in terminal states
+        for child_domain in child_domains:
+            child_agent_ids = self.orchestrator.get_domain_agents().get(child_domain, set())
+            if not child_agent_ids:
+                # Empty domain - treat as completed
+                continue
+            
+            for child_id in child_agent_ids:
+                status = self.orchestrator.get_agent_status(child_id)
+                if status not in [AgentStatus.SUCCESS, AgentStatus.FAILED, AgentStatus.DEAD]:
+                    # Found a non-terminal agent in child domain
+                    return False
+        
+        # All child agents are terminal
+        return True
+    
+    def _enqueue_ready_agents(self) -> None:
+        """
+        Enqueue all ready agents (PENDING and ready WAITING) into the execution queue.
+        
+        This should be called when the execution queue is empty, at the end
+        of an iteration.
         """
         if not self.orchestrator:
             return
         
-        # Get all agents by domain
-        domain_agents = self.orchestrator.get_domain_agents()
+        # Collect all ready agents
+        ready_agents = self._collect_ready_agents()
         
-        # Track which domains need enqueue
-        domains_to_enqueue = set()
+        if not ready_agents:
+            self.logger.debug("No ready agents to enqueue")
+            return
         
-        # Check each domain
-        for domain, agent_ids in domain_agents.items():
-            # Skip root domain
-            if domain == self.orchestrator.root_domain:
-                continue
-            
-            # Check if all agents in this domain are terminal
-            all_terminal = True
-            for agent_id in agent_ids:
-                agent = self.orchestrator.get_agent(agent_id)
-                if agent and agent.status not in [AgentStatus.SUCCESS, AgentStatus.FAILED, AgentStatus.DEAD]:
-                    all_terminal = False
-                    break
-            
-            # If all terminal, check parent domain agents
-            if all_terminal and agent_ids:
-                parent_domain = self._get_parent_domain(domain)
-                if parent_domain:
-                    # Get agents in parent domain that are WAITING
-                    parent_agents = self.orchestrator.get_agents_by_domain(parent_domain)
-                    for agent in parent_agents:
-                        if agent.status == AgentStatus.WAITING:
-                            domains_to_enqueue.add(parent_domain)
-        
-        # Enqueue WAITING agents in domains that need it
+        # Add to queue
         with self._lock:
-            for domain in domains_to_enqueue:
-                agents = self.orchestrator.get_agents_by_domain(domain)
-                for agent in agents:
-                    if agent.status == AgentStatus.WAITING and agent.agent_id not in self._execution_queue:
-                        self._execution_queue.append(agent.agent_id)
-                        self.logger.debug(f"Enqueued agent {agent.agent_id} from domain {domain} (WAITING)")
+            for agent_id in ready_agents:
+                if agent_id not in self._execution_queue:
+                    self._execution_queue.append(agent_id)
+                    self.logger.debug(f"Enqueued agent {agent_id}")
     
     def _log_execution(self, agent_id: str, response: AgentResponse) -> None:
         """
@@ -332,11 +443,12 @@ class WorkFlow:
             return
         
         log_entry = {
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": datetime.datetime.now().isoformat(),
             "iteration": self._iteration_count,
             "agent_id": agent_id,
             "agent_name": agent.name,
             "domain": self.orchestrator.get_agent_domain(agent_id),
+            "status": self.orchestrator.get_agent_status(agent_id).value if self.orchestrator.get_agent_status(agent_id) else None,
             "response_result": response.result,
             "response_summary": response.summary,
             "response_output": response.output,
@@ -376,14 +488,22 @@ class WorkFlow:
             return
         
         for agent_id in batch:
+            # Check if termination flag is set
+            if self._should_terminate:
+                return
+            
             # Check if agent is still valid for execution
-            agent = self.orchestrator.get_agent(agent_id)
-            if agent is None:
+            status = self.orchestrator.get_agent_status(agent_id)
+            if status is None:
                 continue
             
             # Only execute PENDING or WAITING agents
-            if agent.status not in [AgentStatus.PENDING, AgentStatus.WAITING]:
+            if status not in [AgentStatus.PENDING, AgentStatus.WAITING]:
                 continue
+            
+            # Track this agent for the current iteration
+            with self._lock:
+                self._current_iteration_agents.add(agent_id)
             
             # Execute the agent
             try:
@@ -391,18 +511,27 @@ class WorkFlow:
                 
                 if response:
                     self.logger.debug(
-                        f"Executed agent {agent_id} (status: {response.result[:50]}...)"
+                        f"Executed agent {agent_id} (status: {response.result}, summary: {response.summary}...)"
                     )
                     # Log metadata
                     self._log_execution(agent_id, response)
                 else:
                     self.logger.warning(f"Failed to execute agent {agent_id}")
                     
+            except RuntimeError as e:
+                # Check if it's a token limit error (DEAD status)
+                self.logger.error(f"RuntimeError executing agent {agent_id}: {e}")
+                # Check if agent is now DEAD
+                if self.orchestrator.get_agent_status(agent_id) == AgentStatus.DEAD:
+                    self._should_terminate = True
+                    self.logger.error(f"Agent {agent_id} is DEAD due to token limit. Terminating workflow.")
+                raise
             except Exception as e:
                 self.logger.error(f"Error executing agent {agent_id}: {e}")
                 
             # Check termination after each execution
             if self._check_termination():
+                self._should_terminate = True
                 break
     
     def _execute_iteration(self) -> bool:
@@ -415,39 +544,55 @@ class WorkFlow:
         if not self.orchestrator:
             return False
         
-        # Check subdomain completion and enqueue waiting agents
-        self._check_subdomain_completion_and_enqueue()
+        # Check for DEAD agents before iteration
+        if self._check_dead_agents():
+            self._should_terminate = True
+            return False
         
-        # Build execution batches from current execution queue
+        # Clear current iteration tracking
         with self._lock:
+            self._current_iteration_agents = set()
+            
+            # If queue is empty, enqueue ready agents
             if not self._execution_queue:
-                # If queue is empty, check if we can enqueue more
-                self._check_subdomain_completion_and_enqueue()
+                self._enqueue_ready_agents()
+                
+                # If still empty, check termination
                 if not self._execution_queue:
-                    # No agents to execute, check termination
                     return not self._check_termination()
             
             # Get all pending/waiting agents from queue
             current_queue = self._execution_queue.copy()
             self._execution_queue = []
         
-        # Build batches from current queue
-        # Group by connected components
-        domain_graph = self._build_domain_graph()
+        # Build visible domain graph for the current queue
+        domain_graph = self._build_visible_domain_graph(current_queue)
+        
+        # Find connected components in the visible domain graph
         components = self._find_connected_components(domain_graph)
         
-        # Map agent IDs to components
+        # If no components (e.g., domains don't see each other), each agent is its own component
+        if not components:
+            components = [{domain} for domain in domain_graph.keys()]
+        
+        # If still no components (e.g., domain_graph is empty), each agent is separate
+        if not components:
+            components = [{self.orchestrator.get_agent_domain(agent_id)} for agent_id in current_queue if self.orchestrator.get_agent_domain(agent_id)]
+        
+        # Map agents to components
         agent_component_map = {}
         for agent_id in current_queue:
-            agent = self.orchestrator.get_agent(agent_id)
-            if agent is None:
-                continue
-            
             domain = self.orchestrator.get_agent_domain(agent_id) or ""
+            found = False
             for i, component in enumerate(components):
                 if domain in component:
                     agent_component_map[agent_id] = i
+                    found = True
                     break
+            if not found:
+                # Agent's domain not in any component - put it in a new component
+                agent_component_map[agent_id] = len(components)
+                components.append({domain})
         
         # Group agents by component
         component_batches = defaultdict(list)
@@ -459,22 +604,31 @@ class WorkFlow:
             futures = []
             for comp_idx, batch in component_batches.items():
                 # Sort batch by priority within component
-                sorted_batch = self._get_agents_for_component(components[comp_idx])
-                # Filter to only agents in current queue
-                filtered_batch = [aid for aid in sorted_batch if aid in current_queue]
-                if filtered_batch:
-                    future = executor.submit(self._execute_batch, filtered_batch)
+                component_domains = components[comp_idx] if comp_idx < len(components) else set()
+                sorted_batch = self._get_agents_for_component(component_domains, current_queue)
+                if sorted_batch:
+                    future = executor.submit(self._execute_batch, sorted_batch)
                     futures.append(future)
             
             # Wait for all batches to complete
             for future in as_completed(futures):
                 try:
                     future.result()
+                except RuntimeError as e:
+                    # Re-raise token limit errors to stop workflow
+                    if "exceeded token limit" in str(e) or "DEAD" in str(e):
+                        self._should_terminate = True
+                        raise
+                    self.logger.error(f"Batch execution error: {e}")
                 except Exception as e:
                     self.logger.error(f"Batch execution error: {e}")
         
         # Check termination after iteration
-        return not self._check_termination()
+        if self._check_termination():
+            self._should_terminate = True
+            return False
+        
+        return True
     
     def launch(self) -> AgentStatus:
         """
@@ -493,7 +647,7 @@ class WorkFlow:
         
         try:
             # Execute loop
-            while True:
+            while not self._should_terminate:
                 # Check iteration limit
                 self._iteration_count += 1
                 if self._iteration_count > self.max_iterations:
@@ -503,15 +657,25 @@ class WorkFlow:
                     break
                 
                 # Execute one iteration
-                should_continue = self._execute_iteration()
+                try:
+                    should_continue = self._execute_iteration()
+                except RuntimeError as e:
+                    # Check if it's a token limit error
+                    if "exceeded token limit" in str(e) or "DEAD" in str(e):
+                        self.logger.error(f"Token limit exceeded. Terminating workflow: {e}")
+                        self._should_terminate = True
+                        break
+                    raise
                 
                 if not should_continue:
                     break
             
             # Return final root agent status
-            root_agent = self.get_root_agent()
-            if root_agent:
-                return root_agent.status
+            if self.orchestrator and self.root_agent_id:
+                final_status = self.orchestrator.get_agent_status(self.root_agent_id)
+                if final_status is None:
+                    return AgentStatus.FAILED
+                return final_status
             else:
                 return AgentStatus.FAILED
             
@@ -547,17 +711,22 @@ class WorkFlow:
             "iteration_count": self._iteration_count,
             "max_iterations": self.max_iterations,
             "log_file": self.log_file,
+            "should_terminate": self._should_terminate,
+            "task_domain": getattr(self, 'task_domain', None),
         }
         
-        root_agent = self.get_root_agent()
-        if root_agent:
-            stats["root_agent_status"] = root_agent.status.value
+        if self.orchestrator and self.root_agent_id:
+            root_status = self.orchestrator.get_agent_status(self.root_agent_id)
+            if root_status:
+                stats["root_agent_status"] = root_status.value
         
         if self.orchestrator:
             # Get status counts
             status_counts = defaultdict(int)
-            for agent in self.orchestrator.get_all_agents().values():
-                status_counts[agent.status.value] += 1
+            for agent_id in self.orchestrator.get_all_agents():
+                status = self.orchestrator.get_agent_status(agent_id)
+                if status:
+                    status_counts[status.value] += 1
             
             stats.update({
                 "total_agents": len(self.orchestrator.get_all_agents()),
@@ -570,10 +739,13 @@ class WorkFlow:
         return stats
     
     def __repr__(self) -> str:
-        root_agent = self.get_root_agent()
-        status = root_agent.status.value if root_agent else "unknown"
+        if self.orchestrator and self.root_agent_id:
+            status = self.orchestrator.get_agent_status(self.root_agent_id)
+            status_str = status.value if status else "unknown"
+        else:
+            status_str = "unknown"
         return (
             f"WorkFlow(task='{self.task_name}', "
-            f"status={status}, "
+            f"status={status_str}, "
             f"iterations={self._iteration_count})"
         )

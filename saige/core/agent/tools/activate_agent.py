@@ -3,6 +3,7 @@ from langchain.tools import tool
 
 from saige.core.orchestrator import Orchestrator
 from saige.core.agent.tools import BaseTool
+from saige.core.agent.schema import AgentStatus
 
 
 class ActivateAgentTool(BaseTool):
@@ -93,8 +94,8 @@ Returns:
         def activate_agent(agent_id: str, new_message: str) -> str:
             try:
                 # Set current agent to waiting state while activating a new agent
-                current_agent = self.orchestrator.get_agent(self.agent_id)
-                current_agent.set_status("waiting")
+                self.orchestrator.set_agent_status(self.agent_id, AgentStatus.WAITING)
+                
                 # Check if target agent exists
                 target_agent = self.orchestrator.get_agent(agent_id)
                 if target_agent is None:

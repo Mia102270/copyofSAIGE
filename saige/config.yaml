@@ -6,20 +6,19 @@ task_description: |
   - Statistical summaries
   - Correlation analysis
   - Key findings and recommendations
-
+root_agent_tools: []
 max_iterations: 100
-log_file: "./session_id/log.json"
+log_file: "./session/log.json"
 max_workers: 4
 
 orchestrator_config:
   # Orchestrator settings
   root_domain: "root"
   platform: "openai"
-  
+  max_retries: 3
   # Agent configuration
   agent_config:
     model: "deepseek-v4-flash"
     api_key: "{OPENAI_API_KEY}"
     base_url: "https://app.ppapi.ai/v1"
     temperature: 0.0
-    max_retries: 3
