@@ -37,7 +37,6 @@ class Orchestrator:
         
         Args:
             config: Configuration dictionary containing:
-                - root_domain: Root session domain name (default: "root")
                 - platform: Agent platform to use (default: "openai")
                 - max_retries: Maximum retry attempts for all agents (default: 10)
                 - max_total_tokens: Maximum total tokens allowed per agent (default: None, no limit)
@@ -52,7 +51,7 @@ class Orchestrator:
         self.config = config
         
         # Extract config with defaults
-        self.root_domain = config.get("root_domain", "root")
+        self.root_domain = "root"  # Default root domain
         self.platform = config.get("platform", "openai")
         self.max_retries = config.get("max_retries", 10)
         self.max_total_tokens = config.get("max_total_tokens", None)  # None means no limit
@@ -600,18 +599,18 @@ class Orchestrator:
         
         if session_domain != self.root_domain:
             # Get parent
-            parent = self._get_parent_domain(session_domain)
+            parent = self.get_parent_domain(session_domain)
             if parent:
                 visible.add(parent)  # Parent
                 
                 # Siblings (domains with same parent)
                 for domain in self._domain_agents.keys():
-                    if self._get_parent_domain(domain) == parent:
+                    if self.get_parent_domain(domain) == parent:
                         visible.add(domain)
             
             # First-level children
             for domain in self._domain_agents.keys():
-                if self._get_parent_domain(domain) == session_domain:
+                if self.get_parent_domain(domain) == session_domain:
                     visible.add(domain)
         
         return visible
@@ -793,7 +792,7 @@ class Orchestrator:
             "response_count": len(self._agent_responses.get(agent_id, [])),
         }
     
-    def _get_parent_domain(self, domain: str) -> Optional[str]:
+    def get_parent_domain(self, domain: str) -> Optional[str]:
         """Get parent domain name."""
         if domain == self.root_domain or "." not in domain:
             return None
@@ -806,7 +805,7 @@ class Orchestrator:
         """Get depth of a domain in the hierarchy."""
         if domain == self.root_domain:
             return 0
-        return len(domain.split("."))
+        return len(domain.split(".")) - 1
     
     def __repr__(self) -> str:
         return (

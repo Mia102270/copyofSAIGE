@@ -1,24 +1,28 @@
 # Workflow Configuration
 task_name: "data_analysis"
-task_description: |
-  Analyze the provided dataset and generate insights including:
-  - Data quality assessment
-  - Statistical summaries
-  - Correlation analysis
-  - Key findings and recommendations
-root_agent_tools: []
 max_iterations: 100
 log_file: "./session/log.json"
 max_workers: 4
+
 # Orchestrator Configuration
 orchestrator_config:
-  root_domain: "root"
   platform: "openai"
   max_retries: 3
   max_total_tokens: 500000
-  # Agent configuration
   agent_config:
     model: "deepseek-v4-flash"
     api_key: "{OPENAI_API_KEY}"
     base_url: "https://app.ppapi.ai/v1"
     temperature: 0.0
+
+# Initial Agents Configuration
+initial_agents:
+  - name: "task_agent"
+    domain: "root.data_analysis"
+    instruction: |
+      Analyze the provided dataset and generate insights including:
+      - Data quality assessment
+      - Statistical summaries
+      - Correlation analysis
+      - Key findings and recommendations
+    tools: []

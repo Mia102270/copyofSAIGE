@@ -18,7 +18,7 @@ class WorkFlow:
     
     Responsibilities:
     - Initialize orchestrator with configuration
-    - Create initial agent with task instruction
+    - Create initial agents from configuration
     - Execute iterative scheduling loop with connected component parallelization
     - Monitor termination conditions
     """
@@ -30,20 +30,23 @@ class WorkFlow:
         Args:
             workflow_config: Configuration dictionary containing:
                 - task_name: Name of the task (e.g., "analyze_data")
-                - task_description: Description of the task
-                - root_agent_tools: List of tool names for the root agent (optional)
                 - orchestrator_config: Configuration for Orchestrator
+                - initial_agents: List of agent configurations (at least one required)
+                    Each agent config:
+                    - name: Agent name
+                    - domain: Agent session domain (e.g., "root.task_name")
+                    - instruction: Agent instruction/prompt
+                    - tools: List of tool names (optional)
                 - max_iterations: Maximum iterations before forced stop (default: 1000)
-                - log_file: Path to log file
+                - log_file: Path to log file (default: "./log.json")
                 - max_workers: Maximum parallel threads (default: 4)
         """
         self.config = workflow_config
         
         # Extract task info
         self.task_name = workflow_config.get("task_name")
-        self.task_description = workflow_config.get("task_description")
-        self.root_agent_tools = workflow_config.get("root_agent_tools", [])
         self.orchestrator_config = workflow_config.get("orchestrator_config", {})
+        self.initial_agents_config = workflow_config.get("initial_agents", [])
         self.max_iterations = workflow_config.get("max_iterations", 1000)
         self.log_file = workflow_config.get("log_file", "./log.json")
         self.max_workers = workflow_config.get("max_workers", 4)
@@ -51,14 +54,14 @@ class WorkFlow:
         # Validate required config
         if not self.task_name:
             raise ValueError("'task_name' is required in workflow_config")
-        if not self.task_description:
-            raise ValueError("'task_description' is required in workflow_config")
         if not self.orchestrator_config:
             raise ValueError("'orchestrator_config' is required in workflow_config")
+        if not self.initial_agents_config:
+            raise ValueError("'initial_agents' is required in workflow_config and must contain at least one agent")
         
         # Initialize state
         self.orchestrator: Optional[Orchestrator] = None
-        self.root_agent_id: Optional[str] = None
+        self.task_agent_id: Optional[str] = None
         self._iteration_count = 0
         self._execution_queue: List[str] = []  # Queue of agent IDs to execute
         self._lock = threading.Lock()
@@ -74,37 +77,107 @@ class WorkFlow:
         # Initialize workflow
         self._initialize()
     
+    def _validate_and_identify_task_agent(self, agents_config: List[Dict[str, Any]]) -> Tuple[str, int]:
+        """
+        Validate initial agents configuration and identify the task agent.
+        
+        Only one agent with domain "root.{task_name}" is allowed, which becomes the task agent.
+        
+        Args:
+            agents_config: List of agent configurations
+            
+        Returns:
+            Tuple of (task_agent_name, task_agent_index)
+            
+        Raises:
+            ValueError: If no task agent found or multiple task agents found
+        """
+        task_domain = f"{self.orchestrator.root_domain}.{self.task_name}"
+        task_agent_indices = []
+        
+        for i, agent_config in enumerate(agents_config):
+            domain = agent_config.get("domain", "")
+            if domain == task_domain:
+                task_agent_indices.append(i)
+        
+        if len(task_agent_indices) == 0:
+            raise ValueError(
+                f"No task agent found with domain '{task_domain}'. "
+                f"Must include exactly one agent with domain '{task_domain}'."
+            )
+        
+        if len(task_agent_indices) > 1:
+            raise ValueError(
+                f"Multiple task agents found with domain '{task_domain}'. "
+                f"Only one task agent is allowed. Found at indices: {task_agent_indices}"
+            )
+        
+        task_agent_index = task_agent_indices[0]
+        task_agent_name = agents_config[task_agent_index].get("name", f"{self.task_name}_agent")
+        
+        return task_agent_name, task_agent_index
+    
     def _initialize(self) -> None:
         """
-        Initialize orchestrator and create root agent.
+        Initialize orchestrator and create agents from configuration.
         
         This sets up:
         1. Orchestrator with provided config
-        2. Root agent with task instruction in domain "root.{task_name}"
+        2. Task agent with domain "{orchestrator.root_domain}.{task_name}"
+        3. Other initial agents from configuration
         """
         # Create orchestrator
         self.orchestrator = Orchestrator(self.orchestrator_config)
         
-        # Build root domain - use root.{task_name} as the task domain
-        # The actual root domain "root" has no agents directly
-        self.task_domain = f"root.{self.task_name}"
-        
-        # Create root agent with task description as instruction and tools
-        self.root_agent_id = self.orchestrator.create_agent(
-            name=f"{self.task_name}_agent",
-            session_domain=self.task_domain,
-            instruction=self.task_description,
-            tools=self.root_agent_tools if self.root_agent_tools else None
+        # Validate and identify task agent
+        task_agent_name, task_agent_index = self._validate_and_identify_task_agent(
+            self.initial_agents_config
         )
         
-        # Initialize execution queue with root agent
-        self._execution_queue = [self.root_agent_id]
+        # Build task domain
+        self.task_domain = f"{self.orchestrator.root_domain}.{self.task_name}"
+        
+        # Create all initial agents
+        for i, agent_config in enumerate(self.initial_agents_config):
+            agent_name = agent_config.get("name")
+            agent_domain = agent_config.get("domain")
+            agent_instruction = agent_config.get("instruction")
+            agent_tools = agent_config.get("tools")
+            
+            if not agent_name:
+                raise ValueError(f"Agent at index {i} is missing 'name'")
+            if not agent_domain:
+                raise ValueError(f"Agent '{agent_name}' is missing 'domain'")
+            if not agent_instruction:
+                raise ValueError(f"Agent '{agent_name}' is missing 'instruction'")
+            
+            # Create agent
+            agent_id = self.orchestrator.create_agent(
+                name=agent_name,
+                session_domain=agent_domain,
+                instruction=agent_instruction,
+                tools=agent_tools if agent_tools else None
+            )
+            
+            # If this is the task agent, store its ID
+            if i == task_agent_index:
+                self.task_agent_id = agent_id
+            
+            self.logger.info(
+                f"Created agent: name='{agent_name}', "
+                f"id='{agent_id}', "
+                f"domain='{agent_domain}', "
+                f"tools={agent_tools}"
+            )
+        
+        # Initialize execution queue with all agents
+        self._execution_queue = [self.task_agent_id] if self.task_agent_id else []
         
         self.logger.info(
             f"Workflow initialized: task='{self.task_name}', "
-            f"root_agent_id='{self.root_agent_id}', "
+            f"task_agent_id='{self.task_agent_id}', "
             f"domain='{self.task_domain}', "
-            f"tools={self.root_agent_tools}"
+            f"total_initial_agents={len(self.initial_agents_config)}"
         )
     
     def _check_dead_agents(self) -> bool:
@@ -132,12 +205,12 @@ class WorkFlow:
         
         Termination conditions:
         - Any agent is DEAD (circuit breaker triggered) - immediate termination
-        - Root agent status is SUCCESS, FAILED, or DEAD
+        - Task agent status is SUCCESS, FAILED, or DEAD
         
         Returns:
             True if workflow should terminate, False otherwise
         """
-        if not self.orchestrator or not self.root_agent_id:
+        if not self.orchestrator or not self.task_agent_id:
             return True
         
         # Check for DEAD agents first (immediate termination)
@@ -145,56 +218,13 @@ class WorkFlow:
             self._should_terminate = True
             return True
         
-        # Check root agent status via orchestrator
-        root_status = self.orchestrator.get_agent_status(self.root_agent_id)
-        if root_status is None:
+        # Check task agent status via orchestrator
+        task_status = self.orchestrator.get_agent_status(self.task_agent_id)
+        if task_status is None:
             return True
         
-        # Terminal statuses for root agent
-        return root_status in [AgentStatus.SUCCESS, AgentStatus.FAILED, AgentStatus.DEAD]
-    
-    def _get_parent_domain(self, domain: str) -> Optional[str]:
-        """
-        Get parent domain name.
-        
-        Args:
-            domain: Domain name (e.g., "root.task.plan")
-            
-        Returns:
-            Parent domain, or None if no parent exists or domain is root
-        """
-        if not domain:
-            return None
-        
-        # Root domain has no parent
-        if domain == "root":
-            return None
-        
-        parts = domain.split(".")
-        # If domain is task domain (root.task_name), its parent is "root"
-        if len(parts) == 2 and parts[0] == "root":
-            return None
-        
-        # For sub-domains (root.task.plan), parent is root.task
-        if len(parts) > 2:
-            return ".".join(parts[:-1])
-        
-        return None
-    
-    def _is_task_domain(self, domain: str) -> bool:
-        """
-        Check if a domain is a task domain (direct child of root).
-        
-        Args:
-            domain: Domain name
-            
-        Returns:
-            True if domain is root.{task_name}
-        """
-        if not domain:
-            return False
-        parts = domain.split(".")
-        return len(parts) == 2 and parts[0] == "root"
+        # Terminal statuses for task agent
+        return task_status in [AgentStatus.SUCCESS, AgentStatus.FAILED, AgentStatus.DEAD]
     
     def _build_visible_domain_graph(self, agent_ids: List[str]) -> Dict[str, Set[str]]:
         """
@@ -383,7 +413,7 @@ class WorkFlow:
         child_domains = []
         
         for domain in all_domains:
-            if self._get_parent_domain(domain) == agent_domain:
+            if self.orchestrator.get_parent_domain(domain) == agent_domain:
                 child_domains.append(domain)
         
         # If no child domains, the agent is ready (no dependencies)
@@ -641,7 +671,7 @@ class WorkFlow:
         4. Continue until termination or max iterations
         
         Returns:
-            Final root agent status (SUCCESS, FAILED, or DEAD)
+            Final task agent status (SUCCESS, FAILED, or DEAD)
         """
         self.logger.info(f"Launching workflow: {self.task_name}")
         
@@ -670,9 +700,9 @@ class WorkFlow:
                 if not should_continue:
                     break
             
-            # Return final root agent status
-            if self.orchestrator and self.root_agent_id:
-                final_status = self.orchestrator.get_agent_status(self.root_agent_id)
+            # Return final task agent status
+            if self.orchestrator and self.task_agent_id:
+                final_status = self.orchestrator.get_agent_status(self.task_agent_id)
                 if final_status is None:
                     return AgentStatus.FAILED
                 return final_status
@@ -683,16 +713,16 @@ class WorkFlow:
             self.logger.error(f"Workflow execution error: {e}", exc_info=True)
             raise
     
-    def get_root_agent(self) -> Optional[BaseAgent]:
-        """Get the root agent instance."""
-        if self.orchestrator and self.root_agent_id:
-            return self.orchestrator.get_agent(self.root_agent_id)
+    def get_task_agent(self) -> Optional[BaseAgent]:
+        """Get the task agent instance."""
+        if self.orchestrator and self.task_agent_id:
+            return self.orchestrator.get_agent(self.task_agent_id)
         return None
     
-    def get_root_response(self) -> Optional[AgentResponse]:
-        """Get the root agent's latest response."""
-        if self.orchestrator and self.root_agent_id:
-            return self.orchestrator.get_agent_response(self.root_agent_id)
+    def get_task_response(self) -> Optional[AgentResponse]:
+        """Get the task agent's latest response."""
+        if self.orchestrator and self.task_agent_id:
+            return self.orchestrator.get_agent_response(self.task_agent_id)
         return None
     
     def get_orchestrator(self) -> Optional[Orchestrator]:
@@ -712,13 +742,13 @@ class WorkFlow:
             "max_iterations": self.max_iterations,
             "log_file": self.log_file,
             "should_terminate": self._should_terminate,
-            "task_domain": getattr(self, 'task_domain', None),
+            "task_domain": self.task_domain,
         }
         
-        if self.orchestrator and self.root_agent_id:
-            root_status = self.orchestrator.get_agent_status(self.root_agent_id)
-            if root_status:
-                stats["root_agent_status"] = root_status.value
+        if self.orchestrator and self.task_agent_id:
+            task_status = self.orchestrator.get_agent_status(self.task_agent_id)
+            if task_status:
+                stats["task_agent_status"] = task_status.value
         
         if self.orchestrator:
             # Get status counts
@@ -739,8 +769,8 @@ class WorkFlow:
         return stats
     
     def __repr__(self) -> str:
-        if self.orchestrator and self.root_agent_id:
-            status = self.orchestrator.get_agent_status(self.root_agent_id)
+        if self.orchestrator and self.task_agent_id:
+            status = self.orchestrator.get_agent_status(self.task_agent_id)
             status_str = status.value if status else "unknown"
         else:
             status_str = "unknown"
