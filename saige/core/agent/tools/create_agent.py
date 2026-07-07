@@ -28,7 +28,7 @@ Args:
     name (str): Name of the agent (e.g., "Planner", "Executor")
     session_domain (str): Session domain for the agent - must be a sub-domain of your current domain
     instruction (str, optional): Custom instruction for the agent
-    tools (str, optional): Comma-separated list of tool names to give the agent
+    tools (str, optional): List of tool names to give the agent, you can only assign tools that are registered in your context.
 
 Returns:
     str: The created agent ID (e.g., "001") or error message.

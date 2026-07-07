@@ -39,7 +39,7 @@ class Orchestrator:
             config: Configuration dictionary containing:
                 - root_domain: Root session domain name (default: "root")
                 - platform: Agent platform to use (default: "openai")
-                - max_retries: Maximum retry attempts for all agents (default: 3)
+                - max_retries: Maximum retry attempts for all agents (default: 10)
                 - max_total_tokens: Maximum total tokens allowed per agent (default: None, no limit)
                 - agent_config: Dictionary with agent-specific configuration
                     - model: Model name
@@ -54,7 +54,7 @@ class Orchestrator:
         # Extract config with defaults
         self.root_domain = config.get("root_domain", "root")
         self.platform = config.get("platform", "openai")
-        self.max_retries = config.get("max_retries", 3)
+        self.max_retries = config.get("max_retries", 10)
         self.max_total_tokens = config.get("max_total_tokens", None)  # None means no limit
         
         # Get agent configuration
@@ -68,7 +68,7 @@ class Orchestrator:
         
         # Base instruction and tools
         self.base_instruction = BASE_INSTRUCTION
-        self.base_tools = ["create_agent", "activate_agent"]
+        self.base_tools = []
         
         # Auto-increment counter for agent IDs
         self._agent_counter = 0
@@ -306,9 +306,83 @@ class Orchestrator:
         # Check if there are new responses
         return current_count > last_seen_count
     
+    # unsupport for matching score logic for now, just return visible agents with their status
+    # def _build_root_message(self, agent_id: str) -> str:
+    #     """
+    #     Build root domain system message with visible agent info and matching scores.
+        
+    #     Args:
+    #         agent_id: ID of the receiving agent
+            
+    #     Returns:
+    #         Formatted root domain system message string
+    #     """
+    #     receiver = self._agent_index.get(agent_id)
+    #     if receiver is None:
+    #         return ""
+        
+    #     # Get receiver's session domain
+    #     receiver_domain = self._get_agent_domain(agent_id)
+    #     if receiver_domain is None:
+    #         return ""
+        
+    #     # Get visible agents
+    #     visible_agents = self.get_visible_agents(receiver_domain)
+        
+    #     # Calculate matching scores
+    #     scores = self.calculate_matching_scores(agent_id)
+        
+    #     # Build message parts
+    #     lines = []
+        
+    #     # Collect agent info
+    #     agent_infos = []
+    #     publisher_ids = []
+        
+    #     for pub_id, agent in visible_agents.items():
+    #         if pub_id == agent_id:
+    #             continue
+            
+    #         publisher_ids.append(pub_id)
+    #         score = scores.get(pub_id, 0.0)
+            
+    #         # Check if publisher has been updated for this receiver
+    #         is_updated = self._has_agent_updated_for_receiver(agent_id, pub_id)
+            
+    #         # Get publisher's domain
+    #         pub_domain = self._get_agent_domain(pub_id)
+            
+    #         agent_infos.append({
+    #             "id": pub_id,
+    #             "name": agent.name,
+    #             "domain": pub_domain,
+    #             "matching_score": score,
+    #             "is_updated": is_updated
+    #         })
+        
+    #     # Update the receiver-publisher tracking with current response counts
+    #     self._update_receiver_publisher_counts(agent_id, publisher_ids)
+        
+    #     # Sort by matching score descending
+    #     agent_infos.sort(key=lambda x: x["matching_score"], reverse=True)
+        
+    #     # Format each agent
+    #     for info in agent_infos:
+    #         updated_flag = "[updated]" if info["is_updated"] else "[existing]"
+    #         lines.append(
+    #             f"{updated_flag} name: {info['name']}, "
+    #             f"id: {info['id']}, "
+    #             f"domain: {info['domain']}, "
+    #             f"matching_score: {info['matching_score']:.3f}"
+    #         )
+        
+    #     return "\n".join(lines)
+
     def _build_root_message(self, agent_id: str) -> str:
         """
-        Build root domain system message with visible agent info and matching scores.
+        Build root domain system message with visible agent info.
+        
+        This is a test version without matching score logic.
         
         Args:
             agent_id: ID of the receiving agent
@@ -328,9 +402,6 @@ class Orchestrator:
         # Get visible agents
         visible_agents = self.get_visible_agents(receiver_domain)
         
-        # Calculate matching scores
-        scores = self.calculate_matching_scores(agent_id)
-        
         # Build message parts
         lines = []
         
@@ -343,7 +414,6 @@ class Orchestrator:
                 continue
             
             publisher_ids.append(pub_id)
-            score = scores.get(pub_id, 0.0)
             
             # Check if publisher has been updated for this receiver
             is_updated = self._has_agent_updated_for_receiver(agent_id, pub_id)
@@ -351,19 +421,22 @@ class Orchestrator:
             # Get publisher's domain
             pub_domain = self._get_agent_domain(pub_id)
             
+            # Get publisher's status
+            pub_status = self._agent_status.get(pub_id, AgentStatus.PENDING)
+            
             agent_infos.append({
                 "id": pub_id,
                 "name": agent.name,
                 "domain": pub_domain,
-                "matching_score": score,
+                "status": pub_status.value,
                 "is_updated": is_updated
             })
         
         # Update the receiver-publisher tracking with current response counts
         self._update_receiver_publisher_counts(agent_id, publisher_ids)
         
-        # Sort by matching score descending
-        agent_infos.sort(key=lambda x: x["matching_score"], reverse=True)
+        # Sort by agent_id for consistent ordering
+        agent_infos.sort(key=lambda x: int(x["id"]))
         
         # Format each agent
         for info in agent_infos:
@@ -372,7 +445,7 @@ class Orchestrator:
                 f"{updated_flag} name: {info['name']}, "
                 f"id: {info['id']}, "
                 f"domain: {info['domain']}, "
-                f"matching_score: {info['matching_score']:.3f}"
+                f"status: {info['status']}"
             )
         
         return "\n".join(lines)

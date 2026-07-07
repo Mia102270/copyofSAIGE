@@ -1,4 +1,4 @@
-# workflow_config.yaml
+# Workflow Configuration
 task_name: "data_analysis"
 task_description: |
   Analyze the provided dataset and generate insights including:
@@ -10,12 +10,12 @@ root_agent_tools: []
 max_iterations: 100
 log_file: "./session/log.json"
 max_workers: 4
-
+# Orchestrator Configuration
 orchestrator_config:
-  # Orchestrator settings
   root_domain: "root"
   platform: "openai"
   max_retries: 3
+  max_total_tokens: 500000
   # Agent configuration
   agent_config:
     model: "deepseek-v4-flash"
