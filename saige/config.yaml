@@ -18,7 +18,7 @@ orchestrator_config:
 # Initial Agents Configuration
 initial_agents:
   - name: "task_agent"
-    domain: "root.data_analysis"
+    domain: "root.data_analysis" # The entry point session domain name must be "root.{task_name}" 
     instruction: |
       Analyze the provided dataset and generate insights including:
       - Data quality assessment
