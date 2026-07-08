@@ -13,6 +13,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from .tools import BaseTool
+from .skills import BaseSkill
 from .schema import AgentContext, AgentResponse, AgentStatus
 from .base import BaseAgent
 
@@ -52,6 +53,7 @@ class OpenaiAgent(BaseAgent):
         base_url: Optional[str] = None,
         instruction: Optional[str] = None,
         tools: Optional[List[BaseTool]] = None,
+        skills: Optional[List[BaseSkill]] = None,
         temperature: float = 0.0,
         checkpointer: Optional[BaseCheckpointSaver] = None,
         summarization_config: Optional[Dict[str, Any]] = None,
@@ -69,6 +71,7 @@ class OpenaiAgent(BaseAgent):
         # Build instruction and tools from constants
         self.instruction = instruction
         self.tools = [tool.get_implementation() for tool in tools] if tools else []
+        self.skills = [skill.get_implementation() for skill in skills] if skills else []
         
         # Agent state - removed status, retry_count, max_retries
         self._agent = None
@@ -112,12 +115,18 @@ class OpenaiAgent(BaseAgent):
             except ImportError:
                 pass
         
+        # Combine base instruction with skills
+        instruction_with_skills = self.instruction or ""
+        if self.skills:
+            skills_text = "\n".join(self.skills)
+            instruction_with_skills = f"{instruction_with_skills}\n\n# Available Skills\n{skills_text}".strip()
+
         # Build agent
         agent_kwargs = {
             "model": llm,
             "tools": self.tools,
             "checkpointer": self.checkpointer,
-            "system_prompt": self.instruction,
+            "system_prompt": instruction_with_skills,
         }
         
         if middleware:

@@ -2,9 +2,9 @@ from typing import Dict, List, Optional, Any
 from langchain.tools import tool
 
 from saige.core.orchestrator import Orchestrator
-from saige.core.agent.tools import BaseTool
+from saige.core.agent.tools import BaseTool, get_all_tool_names
+from saige.core.agent.skills import get_all_skill_names
 from saige.core.agent.schema import AgentStatus
-
 
 class CreateAgentTool(BaseTool):
     """Tool for creating a new agent in the orchestrator."""
@@ -20,15 +20,16 @@ class CreateAgentTool(BaseTool):
 
 This tool creates a new agent with a unique ID that can be used for task execution.
 Agents are autonomous workers that can execute specific instructions and use tools.
+Your final result and status will be automatically set to "waiting".
 
-IMPORTANT: The new agent's session domain must be a sub-domain of your current domain.
-You cannot create agents in parent domains or unrelated domains.
+The new agent's session domain must be a sub-domain of your current domain.
 
 Args:
     name (str): Name of the agent (e.g., "Planner", "Executor")
     session_domain (str): Session domain for the agent - must be a sub-domain of your current domain
     instruction (str, optional): Custom instruction for the agent
     tools (str, optional): List of tool names to give the agent, you can only assign tools that are registered in your context.
+    skills (str, optional): List of skill names to give the agent, you can only assign skills that are registered in your context.
 
 Returns:
     str: The created agent ID (e.g., "001") or error message.
@@ -60,7 +61,8 @@ Returns:
             name: str,
             session_domain: str,
             instruction: Optional[str] = None,
-            tools: Optional[list[str]] = None
+            tools: Optional[list[str]] = None,
+            skills: Optional[list[str]] = None
         ) -> str:
             try:
                 # Set current agent to waiting state while creating a new agent
@@ -77,7 +79,6 @@ Returns:
                         f"New agent must be in a sub-domain of current domain '{current_domain}'."
                     )
                 
-                from .registry import get_all_tool_names
                 # Validate that all requested tools are registered
                 registered_tools = get_all_tool_names()
                 if tools:
@@ -85,12 +86,20 @@ Returns:
                     if invalid_tools:
                         raise ValueError(f"Invalid tools requested: {', '.join(invalid_tools)}. Available tools: {', '.join(registered_tools)}")
                 
-                # Create agent
+                # Validate that all requested skills are registered
+                registered_skills = get_all_skill_names()
+                if skills:
+                    invalid_skills = [skill for skill in skills if skill not in registered_skills]
+                    if invalid_skills:
+                        raise ValueError(f"Invalid skills requested: {', '.join(invalid_skills)}. Available skills: {', '.join(registered_skills)}")
+                
+                # Create agent with both tools and skills
                 agent_id = self.orchestrator.create_agent(
                     name=name,
                     session_domain=session_domain,
                     instruction=instruction,
-                    tools=tools
+                    tools=tools,
+                    skills=skills  # Pass skills to orchestrator
                 )
                 
                 return f"✅ Agent created successfully\nAgent ID: {agent_id}\nName: {name}\nDomain: {session_domain}"

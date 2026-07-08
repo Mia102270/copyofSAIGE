@@ -143,6 +143,7 @@ class WorkFlow:
             agent_domain = agent_config.get("domain")
             agent_instruction = agent_config.get("instruction")
             agent_tools = agent_config.get("tools")
+            agent_skills = agent_config.get("skills")
             
             if not agent_name:
                 raise ValueError(f"Agent at index {i} is missing 'name'")
@@ -156,7 +157,8 @@ class WorkFlow:
                 name=agent_name,
                 session_domain=agent_domain,
                 instruction=agent_instruction,
-                tools=agent_tools if agent_tools else None
+                tools=agent_tools if agent_tools else None,
+                skills=agent_skills if agent_skills else None
             )
             
             # If this is the task agent, store its ID
@@ -167,7 +169,8 @@ class WorkFlow:
                 f"Created agent: name='{agent_name}', "
                 f"id='{agent_id}', "
                 f"domain='{agent_domain}', "
-                f"tools={agent_tools}"
+                f"tools='{agent_tools}', "
+                f"skills='{agent_skills}'"
             )
         
         # Initialize execution queue with all agents

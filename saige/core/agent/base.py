@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from typing import Dict, List, Optional, Any, Type, Union
 
 from .tools import BaseTool
+from .skills import BaseSkill
 from .schema import AgentContext, AgentResponse, AgentStatus
 
 
@@ -15,8 +16,7 @@ class BaseAgent(ABC):
         model: str,
         instruction: Optional[str] = None,
         tools: Optional[List[BaseTool]] = None,
-        temperature: float = 0.0,
-        max_retries: int = 3,
+        skills: Optional[List[BaseSkill]] = None,
         **kwargs
     ):
         # Core attributes
@@ -25,7 +25,7 @@ class BaseAgent(ABC):
         self.model = model
         self.instruction = instruction
         self.tools = [tool.get_implementation() for tool in tools] if tools else []
-        self.temperature = temperature
+        self.skills = [skill.get_implementation() for skill in skills] if skills else []
         self.kwargs = kwargs
         
         self._agent = None

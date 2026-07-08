@@ -65,9 +65,8 @@ class Orchestrator:
         if not self.agent_config.get("api_key"):
             raise ValueError("'api_key' is required in agent_config")
         
-        # Base instruction and tools
+        # Base instruction
         self.base_instruction = BASE_INSTRUCTION
-        self.base_tools = []
         
         # Auto-increment counter for agent IDs
         self._agent_counter = 0
@@ -139,6 +138,7 @@ class Orchestrator:
         session_domain: str,
         instruction: Optional[str] = None,
         tools: Optional[List[str]] = None,
+        skills: Optional[List[str]] = None,
     ) -> str:
         """
         Create a new agent with auto-generated ID.
@@ -146,8 +146,9 @@ class Orchestrator:
         Args:
             name: Agent name
             session_domain: Fully qualified session domain name (e.g., "root.task.plan")
-            instruction: Additional instruction (merged with base_instruction)
-            tools: Additional tools (merged with base_tools)
+            instruction: Agent instruction (merged with base_instruction)
+            tools: List of tool names
+            skills: List of skill names
             
         Returns:
             The auto-generated agent ID (e.g., "001")
@@ -162,20 +163,25 @@ class Orchestrator:
             merged_instruction = self.base_instruction + instruction
         
         from saige.core.agent.tools import get_tool_class_by_name
+        from saige.core.agent.skills import get_skill_class_by_name
 
-        merged_tools = []
-        for tool_name in self.base_tools:
-            tool_class = get_tool_class_by_name(tool_name)
-            # Base tools are initialized with orchestrator and agent_id, while custom tools are initialized without parameters
-            tool_instance = tool_class(self, agent_id)
-            merged_tools.append(tool_instance)
-        # Merge base tools with custom tools
+        # Instantiate tools
+        tool_instances = []
         if tools:
             for tool_name in tools:
                 tool_class = get_tool_class_by_name(tool_name)
                 if tool_class:
                     tool_instance = tool_class()
-                    merged_tools.append(tool_instance)
+                    tool_instances.append(tool_instance)
+
+        # Instantiate skills (parallel to tools logic)
+        skill_instances = []
+        if skills:
+            for skill_name in skills:
+                skill_class = get_skill_class_by_name(skill_name)
+                if skill_class:
+                    skill_instance = skill_class()
+                    skill_instances.append(skill_instance)
 
         # Get agent class dynamically
         agent_class = self._get_agent_class()
@@ -185,7 +191,8 @@ class Orchestrator:
             "agent_id": agent_id,
             "name": name,
             "instruction": merged_instruction,
-            "tools": merged_tools,
+            "tools": tool_instances,
+            "skills": skill_instances,  # Add skills to agent params
         }
         
         # Copy all fields from agent_config

@@ -20,6 +20,7 @@ class ActivateAgentTool(BaseTool):
 
 This tool wakes up an agent and provides it with new input for execution.
 The agent will process the message and can execute its assigned tasks.
+Your final result and status will be automatically set to "waiting".
 
 You can only activate agents that are in:
 - Sub-domains of your current session domain (children)
