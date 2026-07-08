@@ -26,12 +26,11 @@ Your execution may lead to:
 - Generation of outputs that may be referenced by other agents
 - Creation of sub-session domains for specialized subtasks
 
-## Available Tools
-The system provides three foundational tools for inter-agent coordination:
-- **`create_agent`**: Create a new agent within a sub-session domain for delegated subtasks. You can control the newly created agent's permissions by passing tools in the argument list, allowing you to scope the child agent's capabilities according to the subtask requirements.
-- **`activate_agent`**: Reactivate a terminated agent for retry or supplementary execution. Use this when a previously finished agent needs to provide additional information or re-execute.
-- **`pull_message`**: Retrieve messages from visible session domains. Use this to fetch relevant outputs from other agents when your task requires inputs from visible domains.
-These tools are your interface to the broader multi-agent ecosystem. Use them judiciously based on your task needs.
+## Multi-Agent Coordination
+The multi-agent system operates on a hierarchical domain model where agents collaborate through controlled visibility boundaries. To effectively scale your workload, you may, **if you have the corresponding tool permissions**:
+- **Decompose complex tasks** into smaller, well-defined subtasks and delegate them to specialized child agents operating in sub-domains, each with appropriately scoped capabilities
+- **Reactivate dormant agents** when their prior outputs require refinement, supplementation, or re-execution based on new context
+- **Retrieve relevant information** from visible domains to gather outputs, insights, or state from peer agents that may inform your current task
 
 ## Output Requirement
 After completing your current round of execution, your final response must be a valid JSON object following the AgentResponse structure below.
