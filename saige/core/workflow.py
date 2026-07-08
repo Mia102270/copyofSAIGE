@@ -540,6 +540,10 @@ class WorkFlow:
             
             # Execute the agent
             try:
+                self.logger.debug(
+                    f"Begin executing Agent {agent_id} (domain: {self.orchestrator.get_agent_domain(agent_id)}))"
+                )
+
                 response = self.orchestrator.execute_agent(agent_id)
                 
                 if response:
