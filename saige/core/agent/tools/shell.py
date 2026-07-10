@@ -6,8 +6,7 @@ import shlex
 import signal
 import time
 from typing import Dict, Any, Callable, Optional, List
-from langchain.tools import tool
-from .base import BaseTool
+from .base import BaseTool, tool
 
 
 class ShellTool(BaseTool):

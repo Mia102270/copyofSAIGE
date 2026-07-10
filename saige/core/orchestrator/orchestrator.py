@@ -1,8 +1,7 @@
 from typing import Dict, List, Optional, Set, Tuple, Any
 from collections import defaultdict
-from datetime import datetime
 import importlib
-import copy
+import inspect
 
 from saige.core.agent.base import BaseAgent
 from saige.core.agent.schema import AgentContext, AgentResponse, AgentStatus
@@ -26,7 +25,7 @@ class Orchestrator:
     
     # Agent class registry for dynamic loading
     _AGENT_CLASSES = {
-        "openai": "saige.core.agent.openai_agent.OpenaiAgent",
+        "openai": "saige.core.agent.openai.OpenaiAgent",
         # "anthropic": "saige.core.agent.anthropic_agent.AnthropicAgent",
         # "gemini": "saige.core.agent.gemini_agent.GeminiAgent",
     }
@@ -62,7 +61,7 @@ class Orchestrator:
         # Validate required agent config
         if not self.agent_config.get("model"):
             raise ValueError("'model' is required in agent_config")
-        if not self.agent_config.get("api_key"):
+        if self.platform == "openai" and not self.agent_config.get("api_key"):
             raise ValueError("'api_key' is required in agent_config")
         
         # Base instruction
@@ -131,6 +130,22 @@ class Orchestrator:
             Session domain name, or None if not found
         """
         return self._agent_domains.get(agent_id)
+
+    def _instantiate_tool(self, tool_class: type, agent_id: str):
+        """
+        Instantiate a tool, passing orchestrator context when the tool requires it.
+
+        System coordination tools such as create_agent, activate_agent, and
+        pull_message need access to the orchestrator and owning agent. Simple
+        standalone tools such as shell can still be constructed without context.
+        """
+        init_signature = inspect.signature(tool_class.__init__)
+        parameter_names = set(init_signature.parameters.keys())
+
+        if {"orchestrator", "agent_id"}.issubset(parameter_names):
+            return tool_class(orchestrator=self, agent_id=agent_id)
+
+        return tool_class()
     
     def create_agent(
         self,
@@ -171,7 +186,7 @@ class Orchestrator:
             for tool_name in tools:
                 tool_class = get_tool_class_by_name(tool_name)
                 if tool_class:
-                    tool_instance = tool_class()
+                    tool_instance = self._instantiate_tool(tool_class, agent_id)
                     tool_instances.append(tool_instance)
 
         # Instantiate skills (parallel to tools logic)

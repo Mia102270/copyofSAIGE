@@ -1,9 +1,13 @@
-from typing import Dict, List, Optional, Any
-from langchain.tools import tool
+from __future__ import annotations
 
-from saige.core.orchestrator import Orchestrator
-from saige.core.agent.tools import BaseTool
+from typing import Dict, List, Optional, Any
+from typing import TYPE_CHECKING
+
+from saige.core.agent.tools import BaseTool, tool
 from saige.core.agent.schema import AgentStatus
+
+if TYPE_CHECKING:
+    from saige.core.orchestrator import Orchestrator
 
 
 class PullMessageTool(BaseTool):
@@ -45,10 +49,6 @@ Returns:
         """
         self.orchestrator = orchestrator
         self.agent_id = agent_id
-        
-        # Validate that the agent exists
-        if self.orchestrator.get_agent(agent_id) is None:
-            raise ValueError(f"Agent '{agent_id}' not found in orchestrator")
     
     def _is_agent_visible(self, target_agent_id: str) -> bool:
         """

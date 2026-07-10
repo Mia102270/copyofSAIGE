@@ -1,9 +1,13 @@
-from typing import Dict, List, Optional, Any
-from langchain.tools import tool
+from __future__ import annotations
 
-from saige.core.orchestrator import Orchestrator
-from saige.core.agent.tools import BaseTool
+from typing import Dict, List, Optional, Any
+from typing import TYPE_CHECKING
+
+from saige.core.agent.tools import BaseTool, tool
 from saige.core.agent.schema import AgentStatus
+
+if TYPE_CHECKING:
+    from saige.core.orchestrator import Orchestrator
 
 
 class ActivateAgentTool(BaseTool):
@@ -48,10 +52,6 @@ Returns:
         """
         self.orchestrator = orchestrator
         self.agent_id = agent_id
-        
-        # Validate that the agent exists
-        if self.orchestrator.get_agent(agent_id) is None:
-            raise ValueError(f"Agent '{agent_id}' not found in orchestrator")
     
     def _is_allowed_domain(self, target_domain: str) -> bool:
         """
@@ -80,8 +80,8 @@ Returns:
             return True
         
         # Check if target is a sibling domain (same parent)
-        current_parent = self.orchestrator._get_parent_domain(current_domain)
-        target_parent = self.orchestrator._get_parent_domain(target_domain)
+        current_parent = self.orchestrator.get_parent_domain(current_domain)
+        target_parent = self.orchestrator.get_parent_domain(target_domain)
         
         if current_parent is not None and current_parent == target_parent:
             return True

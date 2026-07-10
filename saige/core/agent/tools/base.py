@@ -1,6 +1,17 @@
 from abc import ABC, abstractmethod
 from typing import Dict, Any, Callable
-from langchain.tools import tool
+
+try:
+    from langchain.tools import tool
+except ImportError:
+    def tool(name: str, description: str = ""):
+        """Fallback decorator for local smoke tests without LangChain installed."""
+        def decorator(func: Callable) -> Callable:
+            func.name = name
+            func.description = description
+            return func
+
+        return decorator
 
 class BaseTool(ABC):
     """Abstract base class for all tools."""

@@ -1,10 +1,14 @@
-from typing import Dict, List, Optional, Any
-from langchain.tools import tool
+from __future__ import annotations
 
-from saige.core.orchestrator import Orchestrator
-from saige.core.agent.tools import BaseTool, get_all_tool_names
+from typing import Dict, List, Optional, Any
+from typing import TYPE_CHECKING
+
+from saige.core.agent.tools import BaseTool, get_all_tool_names, tool
 from saige.core.agent.skills import get_all_skill_names
 from saige.core.agent.schema import AgentStatus
+
+if TYPE_CHECKING:
+    from saige.core.orchestrator import Orchestrator
 
 class CreateAgentTool(BaseTool):
     """Tool for creating a new agent in the orchestrator."""
@@ -48,10 +52,6 @@ Returns:
         """
         self.orchestrator = orchestrator
         self.agent_id = agent_id
-        
-        # Validate that the agent exists
-        if self.orchestrator.get_agent(agent_id) is None:
-            raise ValueError(f"Agent '{agent_id}' not found in orchestrator")
     
     def get_implementation(self):
         """Return the tool implementation wrapped with LangChain @tool decorator."""
