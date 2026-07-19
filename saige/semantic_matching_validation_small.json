@@ -1,0 +1,353 @@
+{
+  "dataset_name": "saige_semantic_matching_validation_small",
+  "version": "0.1",
+  "label_scheme": {
+    "2": "high",
+    "1": "medium",
+    "0": "low"
+  },
+  "route_mapping": {
+    "high": "full",
+    "medium": "summary",
+    "low": "ignore"
+  },
+  "description": "Small handcrafted validation set for semantic matching in SAIGE. Each receiver has multiple candidate publisher messages with relevance labels.",
+  "receiver_groups": [
+    {
+      "receiver_id": "r001",
+      "task_type": "bug_root_cause_analysis",
+      "receiver_instruction": "Aggregate debugging evidence and identify the root cause of the authentication failure.",
+      "receiver_context": "The agent is preparing a final diagnosis for a login bug. It needs concrete failure evidence, reproduction signals, and verification outcomes.",
+      "publishers": [
+        {
+          "publisher_id": "p001",
+          "publisher_domain": "root.auth.verify",
+          "publisher_summary": "The verifier reproduced the failure and found that requests with expired refresh tokens return HTTP 500 instead of 401.",
+          "publisher_output": "Observed stack trace points to refresh_token_to_session in auth_service.py. The code dereferences token.user_id before validating expiration.",
+          "label": 2,
+          "rationale": "Directly identifies the failing condition and likely root cause."
+        },
+        {
+          "publisher_id": "p002",
+          "publisher_domain": "root.auth.retrieval",
+          "publisher_summary": "Recent commits modified token parsing and error handling in the auth layer.",
+          "publisher_output": "Commit diff shows a refactor that moved expiration validation after session lookup.",
+          "label": 2,
+          "rationale": "Relevant supporting evidence for root cause analysis."
+        },
+        {
+          "publisher_id": "p003",
+          "publisher_domain": "root.auth.stats",
+          "publisher_summary": "90% of login attempts succeed in staging; failures are concentrated in refresh flows.",
+          "publisher_output": "Dashboard indicates a spike in refresh-related 5xx errors after the last deployment.",
+          "label": 1,
+          "rationale": "Useful context, but not as directly actionable as the verifier output."
+        },
+        {
+          "publisher_id": "p004",
+          "publisher_domain": "root.ui.visual",
+          "publisher_summary": "The login button alignment is slightly off on mobile Safari.",
+          "publisher_output": "CSS issue in the header container causes a minor layout shift.",
+          "label": 0,
+          "rationale": "UI styling issue is unrelated to authentication root cause."
+        },
+        {
+          "publisher_id": "p005",
+          "publisher_domain": "root.auth.docs",
+          "publisher_summary": "The original design document states expired tokens should return 401 and trigger reauthentication.",
+          "publisher_output": "Auth design spec section 4.2 explicitly defines expired token behavior and logging expectations.",
+          "label": 1,
+          "rationale": "Relevant specification context, but not direct runtime evidence."
+        },
+        {
+          "publisher_id": "p006",
+          "publisher_domain": "root.misc.weather",
+          "publisher_summary": "Weather API integration failed due to a timeout in a third-party service.",
+          "publisher_output": "The external weather provider returned no response for 30 seconds.",
+          "label": 0,
+          "rationale": "Completely unrelated domain."
+        }
+      ]
+    },
+    {
+      "receiver_id": "r002",
+      "task_type": "experiment_summary",
+      "receiver_instruction": "Summarize data quality issues and propose the most important remediation steps.",
+      "receiver_context": "The receiver needs to write a concise report combining anomaly findings, missingness patterns, and likely remediation priorities.",
+      "publishers": [
+        {
+          "publisher_id": "p001",
+          "publisher_domain": "root.data.profile",
+          "publisher_summary": "The profiler found 18% missing values in age and 11% missing values in annual_income.",
+          "publisher_output": "Missingness is concentrated in records imported from vendor B over the last 60 days.",
+          "label": 2,
+          "rationale": "Core evidence for data quality summary and remediation."
+        },
+        {
+          "publisher_id": "p002",
+          "publisher_domain": "root.data.anomaly",
+          "publisher_summary": "Outlier detection found impossible negative incomes and ages above 120 in 2.3% of rows.",
+          "publisher_output": "Most invalid values originated from a malformed CSV parser branch.",
+          "label": 2,
+          "rationale": "Directly relevant quality issue and likely remediation path."
+        },
+        {
+          "publisher_id": "p003",
+          "publisher_domain": "root.data.correlation",
+          "publisher_summary": "Age and spending_score have moderate positive correlation after cleaning.",
+          "publisher_output": "Pearson correlation remains stable across train and validation splits.",
+          "label": 1,
+          "rationale": "Potentially useful context, but not a primary data quality issue."
+        },
+        {
+          "publisher_id": "p004",
+          "publisher_domain": "root.visualization",
+          "publisher_summary": "Generated three boxplots and two scatter plots for executive review.",
+          "publisher_output": "Plots confirm the anomalies but mostly repeat information already summarized by anomaly detection.",
+          "label": 1,
+          "rationale": "Helpful supporting summary, but secondary."
+        },
+        {
+          "publisher_id": "p005",
+          "publisher_domain": "root.marketing",
+          "publisher_summary": "Campaign CTR increased by 8% in the same quarter.",
+          "publisher_output": "Email campaign performance improved after subject line optimization.",
+          "label": 0,
+          "rationale": "Business metric unrelated to data quality remediation."
+        },
+        {
+          "publisher_id": "p006",
+          "publisher_domain": "root.data.ingestion",
+          "publisher_summary": "Ingestion logs show vendor B records bypassed the new schema validator.",
+          "publisher_output": "A feature flag left the legacy parsing path enabled for vendor B, allowing malformed rows into the warehouse.",
+          "label": 2,
+          "rationale": "Strong remediation signal tied to observed quality issues."
+        }
+      ]
+    },
+    {
+      "receiver_id": "r003",
+      "task_type": "task_planning",
+      "receiver_instruction": "Plan the next three actions needed to complete the customer churn analysis task.",
+      "receiver_context": "The receiver is a planner agent. It should prioritize missing prerequisites, blocked dependencies, and the highest-value next analytical steps.",
+      "publishers": [
+        {
+          "publisher_id": "p001",
+          "publisher_domain": "root.plan.dependencies",
+          "publisher_summary": "Feature engineering is blocked because the retention cohort table has not been joined into the training dataset.",
+          "publisher_output": "The executor reports that churn labels exist, but cohort-level retention features are missing from the assembled table.",
+          "label": 2,
+          "rationale": "Directly affects planning of next steps and dependencies."
+        },
+        {
+          "publisher_id": "p002",
+          "publisher_domain": "root.plan.baseline",
+          "publisher_summary": "A baseline logistic regression has not yet been trained.",
+          "publisher_output": "Current pipeline stops after exploratory analysis, so no predictive benchmark exists yet.",
+          "label": 2,
+          "rationale": "Key next step in the plan."
+        },
+        {
+          "publisher_id": "p003",
+          "publisher_domain": "root.plan.eda",
+          "publisher_summary": "EDA shows churn is higher among users with declining weekly activity.",
+          "publisher_output": "The pattern is consistent across the last two months but has not yet been encoded into features.",
+          "label": 1,
+          "rationale": "Useful context for prioritization, but not itself a blocked action."
+        },
+        {
+          "publisher_id": "p004",
+          "publisher_domain": "root.legal",
+          "publisher_summary": "A draft privacy review document was uploaded for a separate analytics project.",
+          "publisher_output": "The document concerns ad attribution storage retention rules.",
+          "label": 0,
+          "rationale": "Irrelevant to planning churn analysis steps."
+        },
+        {
+          "publisher_id": "p005",
+          "publisher_domain": "root.plan.eval",
+          "publisher_summary": "No validation split strategy has been chosen yet, which blocks model comparison later.",
+          "publisher_output": "The verifier suggests selecting a time-based split before training any classifier.",
+          "label": 2,
+          "rationale": "Highly relevant planning dependency."
+        },
+        {
+          "publisher_id": "p006",
+          "publisher_domain": "root.reporting",
+          "publisher_summary": "Slides template for the final presentation is ready.",
+          "publisher_output": "Branding-compliant deck sections have been pre-created.",
+          "label": 0,
+          "rationale": "Presentation prep is not one of the immediate next analytical actions."
+        }
+      ]
+    },
+    {
+      "receiver_id": "r004",
+      "task_type": "verification",
+      "receiver_instruction": "Verify whether the patch correctly fixes the file upload bug without introducing regressions.",
+      "receiver_context": "The receiver is a verification agent and needs strong evidence about the target bug, edge cases, and regression behavior.",
+      "publishers": [
+        {
+          "publisher_id": "p001",
+          "publisher_domain": "root.verify.test",
+          "publisher_summary": "The patched build now accepts 5MB PNG files and rejects 12MB files with the expected validation error.",
+          "publisher_output": "Manual and automated tests passed for size limit checks and MIME validation.",
+          "label": 2,
+          "rationale": "Direct fix verification evidence."
+        },
+        {
+          "publisher_id": "p002",
+          "publisher_domain": "root.verify.regression",
+          "publisher_summary": "Regression tests show avatar uploads still work, but PDF uploads now fail due to an overly strict MIME allowlist.",
+          "publisher_output": "The patch changed accepted content types and unintentionally removed application/pdf.",
+          "label": 2,
+          "rationale": "Critical regression evidence."
+        },
+        {
+          "publisher_id": "p003",
+          "publisher_domain": "root.debug.stacktrace",
+          "publisher_summary": "Original stack trace indicates the bug came from null content_length handling.",
+          "publisher_output": "Before the patch, missing content_length caused a crash in upload_validator.py line 84.",
+          "label": 1,
+          "rationale": "Useful background, but less important than current verification results."
+        },
+        {
+          "publisher_id": "p004",
+          "publisher_domain": "root.copywriting",
+          "publisher_summary": "Marketing updated the upload page helper text for better user clarity.",
+          "publisher_output": "The new copy explains file size limits in plain language.",
+          "label": 0,
+          "rationale": "Unrelated to correctness and regression verification."
+        },
+        {
+          "publisher_id": "p005",
+          "publisher_domain": "root.verify.security",
+          "publisher_summary": "Security scan confirms the patch still blocks double-extension executable uploads.",
+          "publisher_output": "Files named image.png.exe are rejected, and dangerous MIME spoof attempts do not bypass validation.",
+          "label": 2,
+          "rationale": "Important edge-case verification evidence."
+        },
+        {
+          "publisher_id": "p006",
+          "publisher_domain": "root.ops.cost",
+          "publisher_summary": "Storage costs increased 3% this month.",
+          "publisher_output": "Growth comes from archived backups rather than new uploads.",
+          "label": 0,
+          "rationale": "Operational cost is irrelevant to patch correctness."
+        }
+      ]
+    },
+    {
+      "receiver_id": "r005",
+      "task_type": "research_synthesis",
+      "receiver_instruction": "Synthesize the most important findings from the literature review on dynamic multi-agent orchestration.",
+      "receiver_context": "The receiver is preparing a related-work summary and must highlight central methodological differences, strengths, and limitations across prior systems.",
+      "publishers": [
+        {
+          "publisher_id": "p001",
+          "publisher_domain": "root.paper.agentconductor",
+          "publisher_summary": "AgentConductor evolves multi-agent topologies for code generation but relies on heavy pre-execution planning and controller training.",
+          "publisher_output": "Its strength is adaptive topology search, while its weakness is training complexity and limited interpretability during execution.",
+          "label": 2,
+          "rationale": "Directly relevant related-work synthesis material."
+        },
+        {
+          "publisher_id": "p002",
+          "publisher_domain": "root.paper.dylan",
+          "publisher_summary": "DyLAN dynamically reforms agent teams during collaboration and uses importance-based pruning for agent participation.",
+          "publisher_output": "It addresses team selection and dynamic communication, but focuses less on hierarchical session isolation.",
+          "label": 2,
+          "rationale": "Strong comparison target for dynamic orchestration."
+        },
+        {
+          "publisher_id": "p003",
+          "publisher_domain": "root.paper.survey",
+          "publisher_summary": "A survey paper organizes multi-agent systems by coordination style, failure attribution, and self-evolution.",
+          "publisher_output": "The survey identifies a lack of unified frameworks connecting collaboration structure with iterative self-improvement.",
+          "label": 2,
+          "rationale": "Directly supports literature synthesis."
+        },
+        {
+          "publisher_id": "p004",
+          "publisher_domain": "root.paper.unrelated_cv",
+          "publisher_summary": "A computer vision paper introduces a new transformer backbone for image segmentation.",
+          "publisher_output": "Experiments focus on mask quality and inference speed on Cityscapes.",
+          "label": 0,
+          "rationale": "Outside the multi-agent orchestration literature."
+        },
+        {
+          "publisher_id": "p005",
+          "publisher_domain": "root.paper.adaptorch",
+          "publisher_summary": "AdaptOrch emphasizes routing between predefined orchestration patterns based on task characteristics.",
+          "publisher_output": "Its key contribution is task-adaptive orchestration selection rather than execution-time graph evolution.",
+          "label": 2,
+          "rationale": "Highly relevant methodological comparison."
+        },
+        {
+          "publisher_id": "p006",
+          "publisher_domain": "root.paper.formatting",
+          "publisher_summary": "The bibliography formatter normalizes citation capitalization and venue abbreviations.",
+          "publisher_output": "Formatting rules were applied consistently across all references.",
+          "label": 0,
+          "rationale": "Formatting assistance is not a literature finding."
+        }
+      ]
+    },
+    {
+      "receiver_id": "r006",
+      "task_type": "incident_response",
+      "receiver_instruction": "Determine the highest-priority next action for the production latency incident.",
+      "receiver_context": "The receiver is triaging an active incident. It needs the most actionable evidence about cause, blast radius, and mitigation options.",
+      "publishers": [
+        {
+          "publisher_id": "p001",
+          "publisher_domain": "root.incident.metrics",
+          "publisher_summary": "Latency spike is isolated to the recommendation service, with p99 rising from 400ms to 4.2s after the latest deploy.",
+          "publisher_output": "Error budgets are being consumed rapidly, but only recommendation-dependent endpoints are affected.",
+          "label": 2,
+          "rationale": "Critical scope and timing evidence for triage."
+        },
+        {
+          "publisher_id": "p002",
+          "publisher_domain": "root.incident.rollback",
+          "publisher_summary": "Canary rollback immediately restored latency in one region during a controlled test.",
+          "publisher_output": "Rollback reduced p99 below 500ms within three minutes, suggesting the latest release is causal.",
+          "label": 2,
+          "rationale": "Directly supports the highest-priority next action."
+        },
+        {
+          "publisher_id": "p003",
+          "publisher_domain": "root.incident.logs",
+          "publisher_summary": "Logs show repeated timeouts when calling the new embedding service from recommendation workers.",
+          "publisher_output": "Timeouts begin immediately after the feature-flagged embedding lookup is enabled.",
+          "label": 2,
+          "rationale": "Strong causal evidence for mitigation choice."
+        },
+        {
+          "publisher_id": "p004",
+          "publisher_domain": "root.finance",
+          "publisher_summary": "Quarterly cloud spending is 6% below forecast.",
+          "publisher_output": "Reserved instance coverage improved overall infrastructure efficiency.",
+          "label": 0,
+          "rationale": "Irrelevant to active incident response."
+        },
+        {
+          "publisher_id": "p005",
+          "publisher_domain": "root.incident.comms",
+          "publisher_summary": "Customer support has received 14 complaints about slow personalized feeds in the last hour.",
+          "publisher_output": "Complaints are concentrated in the same geographies where the bad deploy is live.",
+          "label": 1,
+          "rationale": "Useful impact context, but less actionable than rollback evidence."
+        },
+        {
+          "publisher_id": "p006",
+          "publisher_domain": "root.hr",
+          "publisher_summary": "Interview scheduling software is temporarily unavailable.",
+          "publisher_output": "Vendor maintenance window affects recruiting operations.",
+          "label": 0,
+          "rationale": "Completely unrelated incident."
+        }
+      ]
+    }
+  ]
+}

@@ -4,6 +4,14 @@ max_iterations: 100
 log_file: "./session/log.json"
 max_workers: 4
 
+# Terminal bench artifact logging
+bench:
+  enabled: false
+  artifacts_dir: "./session/terminal_bench"
+  events_file: "events.jsonl"
+  bad_cases_file: "bad_cases.jsonl"
+  run_file: "run.json"
+
 # Orchestrator Configuration
 orchestrator_config:
   platform: "openai"
@@ -11,8 +19,8 @@ orchestrator_config:
   max_total_tokens: 500000
   agent_config:
     model: "deepseek-v4-flash"
-    api_key: "{OPENAI_API_KEY}"
-    base_url: "https://app.ppapi.ai/v1"
+    api_key: "sk-Xd42spkEPplWgDcP64ojVPXOUjvd6yVbCNy1QXXlryN6jgce"
+    base_url: "https://api.pezayo.com/v1"
     temperature: 0.0
 
 # Initial Agents Configuration

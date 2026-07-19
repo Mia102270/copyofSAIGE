@@ -62,7 +62,6 @@ class LoggingMiddleware:
         self._current_tool_calls = []
         self._tool_results = {}
     
-    @after_model
     def log_messages(self, state, runtime):
         """
         Log all messages and track token usage.
@@ -225,7 +224,12 @@ class OpenaiAgent(BaseAgent):
         
         # Add logging middleware (replaces ToolLoggingMiddleware)
         logging_middleware = LoggingMiddleware(self)
-        middleware.append(logging_middleware.log_messages)
+
+        @after_model
+        def log_messages(state, runtime):
+            return logging_middleware.log_messages(state, runtime)
+
+        middleware.append(log_messages)
         
         # Combine base instruction with skills
         instruction_with_skills = self.instruction or ""

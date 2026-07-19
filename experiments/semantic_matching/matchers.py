@@ -110,6 +110,6 @@ MATCHERS: Dict[str, Callable[[str, str], MatcherResult]] = {
 
 def get_matcher(name: str) -> Callable[[str, str], MatcherResult]:
     if name not in MATCHERS:
-        available = ", ".join(sorted(MATCHERS))
+        available = ", ".join(sorted([*MATCHERS, "naive_bm25", "naive_jaccard", "naive_tfidf"]))
         raise ValueError(f"Unknown matcher '{name}'. Available matchers: {available}")
     return MATCHERS[name]

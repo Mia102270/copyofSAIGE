@@ -57,7 +57,8 @@ class Orchestrator:
         
         # Get agent configuration
         self.agent_config = config.get("agent_config", {})
-        
+        self.runtime_tools = config.get("runtime_tools", {})
+
         # Validate required agent config
         if not self.agent_config.get("model"):
             raise ValueError("'model' is required in agent_config")
@@ -184,6 +185,11 @@ class Orchestrator:
         tool_instances = []
         if tools:
             for tool_name in tools:
+                runtime_tool = self.runtime_tools.get(tool_name)
+                if runtime_tool is not None:
+                    tool_instances.append(runtime_tool)
+                    continue
+
                 tool_class = get_tool_class_by_name(tool_name)
                 if tool_class:
                     tool_instance = self._instantiate_tool(tool_class, agent_id)

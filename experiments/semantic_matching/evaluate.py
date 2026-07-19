@@ -3,12 +3,14 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Sequence
+from typing import Dict, Iterable, List, Sequence, Tuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
 sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(REPO_ROOT / "saige"))
 
+from evaluation_matchers import BM25Matcher, TfidfMatcher
 from matchers import MatcherResult, get_matcher
 
 
@@ -36,8 +38,90 @@ def load_jsonl(path: Path) -> List[Dict]:
     return rows
 
 
+def build_bm25_samples(example: Dict) -> List[Dict]:
+    samples = []
+    for candidate in example["candidates"]:
+        samples.append(
+            {
+                "receiver_id": example["id"],
+                "receiver_instruction": example["receiver_instruction"],
+                "receiver_context": "",
+                "publisher_summary": candidate["summary"],
+                "publisher_output": "",
+                "agent_id": candidate["agent_id"],
+            }
+        )
+    return samples
+
+
+def build_tfidf_samples(example: Dict) -> List[Dict]:
+    samples = []
+    for candidate in example["candidates"]:
+        samples.append(
+            {
+                "receiver_instruction": example["receiver_instruction"],
+                "receiver_context": "",
+                "publisher_summary": candidate["summary"],
+                "publisher_output": "",
+                "agent_id": candidate["agent_id"],
+            }
+        )
+    return samples
+
+
+def resolve_matcher(matcher_name: str) -> Tuple[str, str]:
+    if matcher_name in {"naive", "naive_jaccard"}:
+        return "naive", "naive"
+    if matcher_name == "naive_bm25":
+        return "naive", "naive_bm25"
+    if matcher_name == "naive_tfidf":
+        return "naive", "naive_tfidf"
+    return matcher_name, matcher_name
+
+
 def rank_candidates(example: Dict, matcher_name: str) -> List[RankedCandidate]:
-    matcher = get_matcher(matcher_name)
+    matcher_family, matcher_variant = resolve_matcher(matcher_name)
+    if matcher_family == "naive" and matcher_variant == "naive_bm25":
+        samples = build_bm25_samples(example)
+        matcher = BM25Matcher(
+            name="naive_bm25",
+            input_config="summary_only",
+            high_threshold=1.0,
+            medium_threshold=0.0,
+            grouped_samples={example["id"]: samples},
+        )
+        ranked = [
+            RankedCandidate(
+                agent_id=sample["agent_id"],
+                score=matcher.predict(sample)["score"],
+                note="",
+            )
+            for sample in samples
+        ]
+        ranked.sort(key=lambda item: (-item.score, item.agent_id))
+        return ranked
+
+    if matcher_family == "naive" and matcher_variant == "naive_tfidf":
+        samples = build_tfidf_samples(example)
+        matcher = TfidfMatcher(
+            name="naive_tfidf",
+            input_config="summary_only",
+            high_threshold=1.0,
+            medium_threshold=0.0,
+            samples=samples,
+        )
+        ranked = [
+            RankedCandidate(
+                agent_id=sample["agent_id"],
+                score=matcher.predict(sample)["score"],
+                note="",
+            )
+            for sample in samples
+        ]
+        ranked.sort(key=lambda item: (-item.score, item.agent_id))
+        return ranked
+
+    matcher = get_matcher(matcher_variant)
     ranked = []
 
     for candidate in example["candidates"]:

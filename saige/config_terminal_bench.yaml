@@ -1,0 +1,58 @@
+task_name: "terminal_bench"
+max_iterations: 1
+log_file: "./session/saige_tbench_log.json"
+max_workers: 1
+
+bench:
+  enabled: false
+  artifacts_dir: "./session/terminal_bench"
+  events_file: "events.jsonl"
+  bad_cases_file: "bad_cases.jsonl"
+  run_file: "run.json"
+
+orchestrator_config:
+  platform: "openai"
+  max_retries: 1
+  max_total_tokens: 500000
+  agent_config:
+    model: "deepseek-v4-flash"
+    api_key: ""
+    base_url: "https://api.pezayo.com/v1"
+    temperature: 0.0
+
+terminal_bench:
+  terminal_tool_name: "tbench_terminal"
+  command_timeout_sec: 60
+  max_output_chars: 12000
+  instruction_template: |
+    You are solving a Terminal-Bench task inside a Docker task container.
+
+    You must use the tbench_terminal tool for all shell work. That tool executes commands inside the benchmark container through Terminal-Bench's TmuxSession.
+
+    Do not use host shell tools. Do not assume host files are the task files.
+    Prefer short, non-interactive commands. Avoid broad filesystem scans, repeated verification, and long-running foreground processes unless the task requires them.
+
+    At the start of the task, configure pip in the temporary task container to avoid cache-related corrupted downloads:
+    mkdir -p /etc && printf '[global]\nno-cache-dir = true\n' > /etc/pip.conf
+
+    If you need to install Python packages manually, use no-cache behavior. Do not modify benchmark dataset files to do this.
+
+    Perform the minimal required actions, then run only targeted verification. Once the requested artifact is created and minimally verified, immediately return the final JSON. Do not keep exploring after success.
+
+    Terminal-Bench task instruction:
+    {instruction}
+
+    When finished, respond with valid SAIGE AgentResponse JSON:
+    {{
+      "result": "success",
+      "summary": "brief summary",
+      "output": "what you changed and any verification performed"
+    }}
+
+initial_agents:
+  - name: "terminal_bench_agent"
+    domain: "root.terminal_bench"
+    instruction: ""
+    tools:
+      - "tbench_terminal"
+    skills: []
