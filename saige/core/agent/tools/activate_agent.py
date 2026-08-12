@@ -26,14 +26,11 @@ This tool wakes up an agent and provides it with new input for execution.
 The agent will process the message and can execute its assigned tasks.
 Your final result and status will be automatically set to "waiting".
 
-You can only activate agents that are in:
-- Sub-domains of your current session domain (children)
-- Sibling domains (same parent domain)
-- Your own domain
+You can ONLY activate agents that are in sub-domains of your current session domain (children).
 
 Args:
     agent_id (str): ID of the agent to activate (e.g., "001")
-    new_message (str): New message/task to give the agent
+    new_message (str): New message to give the agent
 
 Returns:
     str: Activation status and agent info, or error message.
@@ -58,11 +55,11 @@ Returns:
         Check if the target domain is accessible from the current agent's domain.
         
         Allowed:
-        - Current agent's own domain
-        - Sub-domains (children)
-        - Sibling domains (same parent)
+        - Sub-domains (children) ONLY
         
         Not allowed:
+        - Current agent's own domain
+        - Sibling domains (same parent)
         - Parent domains
         - Domains outside the current hierarchy
         """
@@ -71,19 +68,7 @@ Returns:
         if current_domain is None:
             return False
         
-        # If same domain, allowed
-        if target_domain == current_domain:
-            return True
-        
-        # Check if target is a sub-domain (child) of current domain
         if target_domain.startswith(current_domain + "."):
-            return True
-        
-        # Check if target is a sibling domain (same parent)
-        current_parent = self.orchestrator.get_parent_domain(current_domain)
-        target_parent = self.orchestrator.get_parent_domain(target_domain)
-        
-        if current_parent is not None and current_parent == target_parent:
             return True
         
         return False
@@ -109,7 +94,7 @@ Returns:
                 
                 if not self._is_allowed_domain(target_domain):
                     raise PermissionError(
-                        f"Cannot activate agent '{agent_id}' in domain '{target_domain}'. Only sub-domains, sibling domains, and same domain are allowed."
+                        f"Cannot activate agent '{agent_id}' in domain '{target_domain}'. Only SUB-DOMAINS (children) are allowed."
                     )
                 
                 # Activate agent

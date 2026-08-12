@@ -4,14 +4,6 @@ max_iterations: 100
 log_file: "./session/log.json"
 max_workers: 4
 
-# Terminal bench artifact logging
-bench:
-  enabled: false
-  artifacts_dir: "./session/terminal_bench"
-  events_file: "events.jsonl"
-  bad_cases_file: "bad_cases.jsonl"
-  run_file: "run.json"
-
 # Orchestrator Configuration
 orchestrator_config:
   platform: "openai"

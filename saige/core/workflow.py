@@ -9,9 +9,7 @@ import threading
 
 from saige.core.agent.base import BaseAgent
 from saige.core.agent.schema import AgentContext, AgentResponse, AgentStatus
-from saige.core.bench_logging import excerpt
 from saige.core.orchestrator import Orchestrator
-
 
 class WorkFlow:
     """
@@ -24,7 +22,7 @@ class WorkFlow:
     - Monitor termination conditions
     """
     
-    def __init__(self, workflow_config: Dict[str, Any], bench_logger: Optional[Any] = None):
+    def __init__(self, workflow_config: Dict[str, Any]):
         """
         Initialize workflow with configuration.
 
@@ -41,10 +39,8 @@ class WorkFlow:
                 - max_iterations: Maximum iterations before forced stop (default: 1000)
                 - log_file: Path to log file (default: "./log.json")
                 - max_workers: Maximum parallel threads (default: 4)
-            bench_logger: Optional terminal-bench artifact logger
         """
         self.config = workflow_config
-        self.bench_logger = bench_logger
         
         # Extract task info
         self.task_name = workflow_config.get("task_name")
@@ -485,7 +481,7 @@ class WorkFlow:
             "agent_name": agent.name,
             "domain": self.orchestrator.get_agent_domain(agent_id),
             "status": self.orchestrator.get_agent_status(agent_id).value if self.orchestrator.get_agent_status(agent_id) else None,
-            "response_result": response.result,
+            "response_status": response.status,
             "response_summary": response.summary,
             "response_output": response.output,
             "statistics": self.orchestrator.get_agent_statistics(agent_id)
@@ -513,47 +509,6 @@ class WorkFlow:
         except Exception as e:
             self.logger.warning(f"Failed to write log: {e}")
 
-        self._log_bench_execution(log_entry)
-
-    def _log_bench_execution(self, log_entry: Dict[str, Any]) -> None:
-        if not self.bench_logger or not getattr(self.bench_logger, "enabled", False):
-            return
-
-        self.bench_logger.event("agent_execution", **log_entry)
-
-        status = log_entry.get("status")
-        response_result = log_entry.get("response_result")
-        summary = log_entry.get("response_summary")
-        output = log_entry.get("response_output")
-        common_payload = {
-            "iteration": log_entry.get("iteration"),
-            "agent_id": log_entry.get("agent_id"),
-            "agent_name": log_entry.get("agent_name"),
-            "domain": log_entry.get("domain"),
-            "status": status,
-            "response_result": response_result,
-            "response_summary": summary,
-            "response_output_excerpt": excerpt(output),
-            "statistics": log_entry.get("statistics"),
-        }
-
-        if status == AgentStatus.FAILED.value:
-            self.bench_logger.bad_case("agent_failed", reason="agent_status_failed", **common_payload)
-        elif status == AgentStatus.DEAD.value:
-            self.bench_logger.bad_case("agent_dead", reason="agent_status_dead", **common_payload)
-
-        if not response_result:
-            self.bench_logger.bad_case("malformed_agent_response", reason="missing_response_result", **common_payload)
-        elif str(response_result).lower() in {"failed", "failure", "error"}:
-            self.bench_logger.bad_case("agent_failed", reason="response_result_failed", **common_payload)
-
-        if not summary or not output:
-            self.bench_logger.bad_case(
-                "malformed_agent_response",
-                severity="warning",
-                reason="missing_summary_or_output",
-                **common_payload,
-            )
     
     def _execute_batch(self, batch: List[str]) -> None:
         """
@@ -593,21 +548,12 @@ class WorkFlow:
                 
                 if response:
                     self.logger.debug(
-                        f"Executed agent {agent_id} (status: {response.result}, summary: {response.summary}...)"
+                        f"Executed agent {agent_id} (status: {response.status}, summary: {response.summary}...)"
                     )
                     # Log metadata
                     self._log_execution(agent_id, response)
                 else:
                     self.logger.warning(f"Failed to execute agent {agent_id}")
-                    if self.bench_logger and getattr(self.bench_logger, "enabled", False):
-                        self.bench_logger.bad_case(
-                            "empty_final_response",
-                            reason="agent_execute_returned_no_response",
-                            iteration=self._iteration_count,
-                            agent_id=agent_id,
-                            domain=self.orchestrator.get_agent_domain(agent_id),
-                            status=self.orchestrator.get_agent_status(agent_id).value if self.orchestrator.get_agent_status(agent_id) else None,
-                        )
             except RuntimeError as e:
                 # Check if it's a token limit error (DEAD status)
                 self.logger.error(f"RuntimeError executing agent {agent_id}: {e}")
@@ -744,14 +690,6 @@ class WorkFlow:
                     self.logger.warning(
                         f"Max iterations ({self.max_iterations}) reached. Stopping."
                     )
-                    if self.bench_logger and getattr(self.bench_logger, "enabled", False):
-                        self.bench_logger.bad_case(
-                            "max_iterations_reached",
-                            reason="workflow_iteration_limit_exceeded",
-                            iteration=self._iteration_count,
-                            max_iterations=self.max_iterations,
-                            statistics=self.get_statistics(),
-                        )
                     break
                 
                 # Execute one iteration

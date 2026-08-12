@@ -222,7 +222,6 @@ class OpenaiAgent(BaseAgent):
             except ImportError:
                 pass
         
-        # Add logging middleware (replaces ToolLoggingMiddleware)
         logging_middleware = LoggingMiddleware(self)
 
         @after_model
@@ -343,7 +342,6 @@ class OpenaiAgent(BaseAgent):
     
     def execute(self, context: AgentContext) -> AgentResponse:
         """Execute agent with context."""
-        token_usage = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
         
         try:
             # Build message
@@ -368,7 +366,7 @@ class OpenaiAgent(BaseAgent):
             parsed_response = self._parse_structured_response(final_content)
             
             final_response = AgentResponse(
-                result=parsed_response.get("result"),
+                status=parsed_response.get("status"),
                 summary=parsed_response.get("summary"),
                 output=parsed_response.get("output")
             )
@@ -379,7 +377,7 @@ class OpenaiAgent(BaseAgent):
             
         except Exception as e:
             error_response = AgentResponse(
-                result="failed",
+                status="failed",
                 summary="Error occurred during execution",
                 output=f"Error: {str(e)}"
             )

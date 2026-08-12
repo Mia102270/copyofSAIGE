@@ -7,7 +7,6 @@ from saige.core.agent.base import BaseAgent
 from saige.core.agent.schema import AgentContext, AgentResponse, AgentStatus
 from saige.core.agent.instructions.base import BASE_INSTRUCTION
 
-
 class Orchestrator:
     """
     Orchestrator manages session domains and agents.
@@ -26,8 +25,8 @@ class Orchestrator:
     # Agent class registry for dynamic loading
     _AGENT_CLASSES = {
         "openai": "saige.core.agent.openai.OpenaiAgent",
-        # "anthropic": "saige.core.agent.anthropic_agent.AnthropicAgent",
-        # "gemini": "saige.core.agent.gemini_agent.GeminiAgent",
+        # "anthropic": "saige.core.agent.anthropic.AnthropicAgent",
+        # "gemini": "saige.core.agent.gemini.GeminiAgent",
     }
     
     def __init__(self, config: Dict[str, Any]):
@@ -54,10 +53,10 @@ class Orchestrator:
         self.platform = config.get("platform", "openai")
         self.max_retries = config.get("max_retries", 10)
         self.max_total_tokens = config.get("max_total_tokens", None)  # None means no limit
-        
+
         # Get agent configuration
         self.agent_config = config.get("agent_config", {})
-        self.runtime_tools = config.get("runtime_tools", {})
+        self.runtime_tools = config.get("runtime_tools", ["pull_message"])
 
         # Validate required agent config
         if not self.agent_config.get("model"):
@@ -181,21 +180,21 @@ class Orchestrator:
         from saige.core.agent.tools import get_tool_class_by_name
         from saige.core.agent.skills import get_skill_class_by_name
 
-        # Instantiate tools
+        # Add runtime tools to the list of tools for this agent
         tool_instances = []
+        for runtime_tool in self.runtime_tools:
+            if runtime_tool not in (tools or []):
+                tools = (tools or []) + [runtime_tool]
+
+        # Instantiate tools
         if tools:
             for tool_name in tools:
-                runtime_tool = self.runtime_tools.get(tool_name)
-                if runtime_tool is not None:
-                    tool_instances.append(runtime_tool)
-                    continue
-
                 tool_class = get_tool_class_by_name(tool_name)
                 if tool_class:
                     tool_instance = self._instantiate_tool(tool_class, agent_id)
                     tool_instances.append(tool_instance)
 
-        # Instantiate skills (parallel to tools logic)
+        # Instantiate skills
         skill_instances = []
         if skills:
             for skill_name in skills:
@@ -207,13 +206,13 @@ class Orchestrator:
         # Get agent class dynamically
         agent_class = self._get_agent_class()
         
-        # Build agent parameters from agent_config + overrides
+        # Build agent parameters from agent_config
         agent_params = {
             "agent_id": agent_id,
             "name": name,
             "instruction": merged_instruction,
             "tools": tool_instances,
-            "skills": skill_instances,  # Add skills to agent params
+            "skills": skill_instances,
         }
         
         # Copy all fields from agent_config
@@ -464,6 +463,8 @@ class Orchestrator:
         
         # Sort by agent_id for consistent ordering
         agent_infos.sort(key=lambda x: int(x["id"]))
+
+        lines.append(f"Message from root domain:")
         
         # Format each agent
         for info in agent_infos:
@@ -551,16 +552,16 @@ class Orchestrator:
             response = agent.execute(context)
             
             # Update status based on response
-            if response.result == "waiting":
+            if response.status == "waiting":
                 self.set_agent_status(agent_id, AgentStatus.WAITING)
             else:
-                # Map result to status
+                # Map status to status
                 status_map = {
                     "success": AgentStatus.SUCCESS,
                     "failed": AgentStatus.FAILED,
                     "waiting": AgentStatus.WAITING,
                 }
-                self.set_agent_status(agent_id, status_map.get(response.result))
+                self.set_agent_status(agent_id, status_map.get(response.status))
             
             # Store response
             self._agent_responses[agent_id].append(response)
@@ -575,7 +576,7 @@ class Orchestrator:
             self.set_agent_status(agent_id, AgentStatus.FAILED)
             
             error_response = AgentResponse(
-                result="error",
+                status="error",
                 summary="Execution error",
                 output=f"Error: {str(e)}"
             )

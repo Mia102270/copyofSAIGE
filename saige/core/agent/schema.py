@@ -27,6 +27,6 @@ class AgentResponse:
     """
     Structured response from Agent execution.
     """
-    result: str                # Execution result
+    status: str                # Execution status
     summary: str               # Brief summary
     output: str                # Full output
