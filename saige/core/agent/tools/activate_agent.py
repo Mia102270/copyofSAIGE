@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 from typing import Dict, List, Optional, Any
-from typing import TYPE_CHECKING
 
 from saige.core.agent.tools import BaseTool, tool
 from saige.core.agent.schema import AgentStatus
 
-if TYPE_CHECKING:
-    from saige.core.orchestrator import Orchestrator
+from saige.core.orchestrator import Orchestrator
 
 
 class ActivateAgentTool(BaseTool):
@@ -24,7 +22,7 @@ class ActivateAgentTool(BaseTool):
 
 This tool wakes up an agent and provides it with new input for execution.
 The agent will process the message and can execute its assigned tasks.
-Your final result and status will be automatically set to "waiting".
+Your final status should be set to "waiting".
 
 You can ONLY activate agents that are in sub-domains of your current session domain (children).
 

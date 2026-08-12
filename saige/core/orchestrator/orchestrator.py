@@ -56,7 +56,7 @@ class Orchestrator:
 
         # Get agent configuration
         self.agent_config = config.get("agent_config", {})
-        self.runtime_tools = config.get("runtime_tools", ["pull_message"])
+        self.runtime_tools = config.get("runtime_tools", ["pull_message", "activate_agent", "create_agent"])
 
         # Validate required agent config
         if not self.agent_config.get("model"):
@@ -66,7 +66,10 @@ class Orchestrator:
         
         # Base instruction
         self.base_instruction = BASE_INSTRUCTION
-        
+
+        # Base tools
+        self.base_tools = ["pull_message"]
+
         # Auto-increment counter for agent IDs
         self._agent_counter = 0
         
@@ -130,22 +133,6 @@ class Orchestrator:
             Session domain name, or None if not found
         """
         return self._agent_domains.get(agent_id)
-
-    def _instantiate_tool(self, tool_class: type, agent_id: str):
-        """
-        Instantiate a tool, passing orchestrator context when the tool requires it.
-
-        System coordination tools such as create_agent, activate_agent, and
-        pull_message need access to the orchestrator and owning agent. Simple
-        standalone tools such as shell can still be constructed without context.
-        """
-        init_signature = inspect.signature(tool_class.__init__)
-        parameter_names = set(init_signature.parameters.keys())
-
-        if {"orchestrator", "agent_id"}.issubset(parameter_names):
-            return tool_class(orchestrator=self, agent_id=agent_id)
-
-        return tool_class()
     
     def create_agent(
         self,
@@ -180,22 +167,30 @@ class Orchestrator:
         from saige.core.agent.tools import get_tool_class_by_name
         from saige.core.agent.skills import get_skill_class_by_name
 
-        # Add runtime tools to the list of tools for this agent
-        tool_instances = []
-        for runtime_tool in self.runtime_tools:
-            if runtime_tool not in (tools or []):
-                tools = (tools or []) + [runtime_tool]
-
         # Instantiate tools
+        tool_instances = []
+
+        for base_tool in self.base_tools:
+            if base_tool not in (tools or []):
+                tools = (tools or []) + [base_tool]
+
         if tools:
             for tool_name in tools:
-                tool_class = get_tool_class_by_name(tool_name)
-                if tool_class:
-                    tool_instance = self._instantiate_tool(tool_class, agent_id)
-                    tool_instances.append(tool_instance)
+                # Check if tool is in runtime_tools (requires orchestrator and agent_id)
+                if tool_name in self.runtime_tools:
+                    tool_class = get_tool_class_by_name(tool_name)
+                    if tool_class:
+                        tool_instance = tool_class(self, agent_id)
+                        tool_instances.append(tool_instance)
+                else:
+                    tool_class = get_tool_class_by_name(tool_name)
+                    if tool_class:
+                        tool_instance = tool_class()
+                        tool_instances.append(tool_instance)                    
 
         # Instantiate skills
         skill_instances = []
+
         if skills:
             for skill_name in skills:
                 skill_class = get_skill_class_by_name(skill_name)
@@ -303,9 +298,6 @@ class Orchestrator:
             receiver_id: ID of the receiver agent
             publisher_ids: List of publisher agent IDs that are visible
         """
-        if receiver_id not in self._receiver_publisher_response_counts:
-            self._receiver_publisher_response_counts[receiver_id] = {}
-        
         for publisher_id in publisher_ids:
             # Store the current response count of the publisher
             current_count = len(self._agent_responses.get(publisher_id, []))

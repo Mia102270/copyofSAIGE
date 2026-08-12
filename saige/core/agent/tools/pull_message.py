@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 from typing import Dict, List, Optional, Any
-from typing import TYPE_CHECKING
 
 from saige.core.agent.tools import BaseTool, tool
 from saige.core.agent.schema import AgentStatus
 
-if TYPE_CHECKING:
-    from saige.core.orchestrator import Orchestrator
+from saige.core.orchestrator import Orchestrator
 
 
 class PullMessageTool(BaseTool):

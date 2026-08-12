@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 from typing import Dict, List, Optional, Any
-from typing import TYPE_CHECKING
 
 from saige.core.agent.tools import BaseTool, get_all_tool_names, tool
 from saige.core.agent.skills import get_all_skill_names
 from saige.core.agent.schema import AgentStatus
 
-if TYPE_CHECKING:
-    from saige.core.orchestrator import Orchestrator
+from saige.core.orchestrator import Orchestrator
 
 class CreateAgentTool(BaseTool):
     """Tool for creating a new agent in the orchestrator."""
@@ -24,7 +22,7 @@ class CreateAgentTool(BaseTool):
 
 This tool creates a new agent with a unique ID that can be used for task execution.
 Agents are autonomous workers that can execute specific instructions and use tools.
-Your final result and status will be automatically set to "waiting".
+Your final status should be set to "waiting".
 
 The new agent's session domain must be a sub-domain of your current domain.
 
