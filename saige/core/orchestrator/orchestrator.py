@@ -543,17 +543,13 @@ class Orchestrator:
         try:
             response = agent.execute(context)
             
-            # Update status based on response
-            if response.status == "waiting":
-                self.set_agent_status(agent_id, AgentStatus.WAITING)
-            else:
-                # Map status to status
-                status_map = {
-                    "success": AgentStatus.SUCCESS,
-                    "failed": AgentStatus.FAILED,
-                    "waiting": AgentStatus.WAITING,
-                }
-                self.set_agent_status(agent_id, status_map.get(response.status))
+            # Map status to status
+            status_map = {
+                "success": AgentStatus.SUCCESS,
+                "failed": AgentStatus.FAILED,
+                "waiting": AgentStatus.WAITING,
+            }
+            self.set_agent_status(agent_id, status_map.get(response.status))
             
             # Store response
             self._agent_responses[agent_id].append(response)
