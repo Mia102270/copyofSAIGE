@@ -8,11 +8,11 @@ max_workers: 4
 orchestrator_config:
   platform: "openai"
   max_retries: 3
-  max_total_tokens: 500000
+  max_total_tokens: 100000
   agent_config:
     model: "deepseek-v4-flash"
-    api_key: "sk-Xd42spkEPplWgDcP64ojVPXOUjvd6yVbCNy1QXXlryN6jgce"
-    base_url: "https://api.pezayo.com/v1"
+    api_key: ""
+    base_url: ""
     temperature: 0.0
 
 # Initial Agents Configuration

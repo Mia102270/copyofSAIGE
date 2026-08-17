@@ -3,9 +3,9 @@ from collections import defaultdict
 import importlib
 import inspect
 
-from saige.core.agent.base import BaseAgent
-from saige.core.agent.schema import AgentContext, AgentResponse, AgentStatus
-from saige.core.agent.instructions.base import BASE_INSTRUCTION
+from saige.langchain.core.agent.base import BaseAgent
+from saige.langchain.core.agent.schema import AgentContext, AgentResponse, AgentStatus
+from saige.langchain.core.agent.instructions.base import BASE_INSTRUCTION
 
 class Orchestrator:
     """
@@ -164,8 +164,8 @@ class Orchestrator:
         if instruction:
             merged_instruction = self.base_instruction + instruction
         
-        from saige.core.agent.tools import get_tool_class_by_name
-        from saige.core.agent.skills import get_skill_class_by_name
+        from saige.langchain.core.agent.tools import get_tool_class_by_name
+        from saige.langchain.core.agent.skills import get_skill_class_by_name
 
         # Instantiate tools
         tool_instances = []
@@ -457,16 +457,21 @@ class Orchestrator:
         agent_infos.sort(key=lambda x: int(x["id"]))
 
         lines.append(f"Message from root domain:")
-        
-        # Format each agent
-        for info in agent_infos:
-            updated_flag = "[updated]" if info["is_updated"] else "[existing]"
-            lines.append(
-                f"{updated_flag} name: {info['name']}, "
-                f"id: {info['id']}, "
-                f"domain: {info['domain']}, "
-                f"status: {info['status']}"
-            )
+
+        if not agent_infos:
+            lines.append("No visible agents found.")
+
+        else:
+            lines.append("Visible agents:")
+            # Format each agent
+            for info in agent_infos:
+                updated_flag = "[updated]" if info["is_updated"] else "[existing]"
+                lines.append(
+                    f"{updated_flag} name: {info['name']}, "
+                    f"id: {info['id']}, "
+                    f"domain: {info['domain']}, "
+                    f"status: {info['status']}"
+                )
         
         return "\n".join(lines)
     

@@ -4,7 +4,7 @@ import yaml
 import logging
 from typing import Dict, Any
 
-from saige.core.workflow import WorkFlow
+from saige.langchain.core.workflow import WorkFlow
 
 
 def load_config(config_path: str = "config.yaml") -> Dict[str, Any]:

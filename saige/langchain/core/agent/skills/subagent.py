@@ -1,6 +1,6 @@
 from typing import Callable
 
-from saige.core.agent.skills import BaseSkill
+from saige.langchain.core.agent.skills import BaseSkill
 
 class SubagentSkill(BaseSkill):
     """Skill for decomposing tasks into independent subtasks and orchestrating subagent workflows."""
@@ -38,10 +38,17 @@ class SubagentSkill(BaseSkill):
                Utilize the 'pull_message' tool to retrieve the latest outputs and status updates from child subagents, ensuring your orchestration operates on the most current information. 
                If a subagent fails, capture its error output and call the 'activate_agent' tool to inject refined instructions derived from the failure analysis, correcting its behavior in real-time.
             
-            6. Recursive Decomposition:
-               If a specific subtask remains too complex for a single subagent, configure the subagent to invoke the 'subagent' skill recursively. This creates an arbitrary-depth hierarchical task tree where child agents further split their own responsibilities.
+            6. Recursive Decomposition with Complexity Assessment:
+               Before delegating a subtask, evaluate:
+               - **Context Complexity**: The volume and interdependence of information required.
+               - **Attachment Complexity**: The size and intricacy of associated tools, skills, and attached files.
+               
+               Trigger recursion (create subagent with the ability to create subagents) when the subtask exhibits characteristics of **long-horizon tasks** (requiring extensive multi-step planning and execution) or **extended context** (exceeding the agent's effective context window capacity). Otherwise, the subagent executes directly without spawning children, focusing strictly on its own bounded responsibility.
             
-            7. Status Handling:
+            7. Focused Self-Contained Execution:
+               Once a subagent receives a subtask without triggering recursion (or after its recursive children have been fully decomposed), it must focus exclusively on executing its assigned portion. It shall not re-analyze the global task or interfere with sibling subagents.
+            
+            8. Status Handling:
                If 'activate_agent' encounters persistent failures and all attempts exhaust the maximum retry limit across all subagents, terminate the workflow and return a final status of 'failed'.
                If subagent is successfully created or activated, return a final status of 'waiting'. This signals the upper orchestrator that you are currently blocked, awaiting the aggregated results from its created child subagents.
             """

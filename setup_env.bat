@@ -40,14 +40,11 @@ uv pip install ^
     httpx ^
     requests ^
     pyyaml ^
-
-:: 5. Install development tools
-echo [INFO] Installing dev tools...
-uv pip install ^
     pytest ^
     black ^
     ruff ^
-    mypy
+    mypy ^
+    setuptools
 
 echo.
 echo [SUCCESS] Environment setup complete!
