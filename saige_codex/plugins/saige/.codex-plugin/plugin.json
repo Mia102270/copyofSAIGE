@@ -1,0 +1,22 @@
+{
+  "name": "saige",
+  "version": "0.1.0",
+  "description": "SAIGE (Semantic-Aware Incremental Graph Evolution) for Multi-Agent Collaboration: standardizes multi-agent workflows through incremental task-tree decomposition and pull-based async result channels.",
+  "author": {
+    "name": "Developer of SAIGE"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "SAIGE",
+    "shortDescription": "Incremental task trees with dynamic result channels for multi-agent collaboration.",
+    "longDescription": "SAIGE models each goal as a dynamically evolving task tree. Skill 1 (Incremental Node Generation) decomposes work progressively and delegates isolated subtasks to sub-agents under explicit skill and dependency contracts. Skill 2 (Dynamic Edge Generation) coordinates agents through filesystem-based channels (.mails) with strict write permissions, dependency blocking, and summary-only final responses.",
+    "developerName": "Developer of SAIGE",
+    "category": "Productivity",
+    "capabilities": [
+      "Multi-agent collaboration",
+      "Task decomposition",
+      "Context isolation"
+    ],
+    "defaultPrompt": "Use SAIGE to structure this task as a task tree and delegate subtasks."
+  }
+}
