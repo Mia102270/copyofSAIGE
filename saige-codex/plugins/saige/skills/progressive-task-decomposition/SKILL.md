@@ -1,6 +1,6 @@
 ---
 name: progressive-task-decomposition
-description: Break down a task incrementally during execution. Delegate only ready-to-run subtasks to sub-agents. Recursion depth and dependency constraints are enforced dynamically.
+description: Break down a task incrementally during execution. Delegate only ready-to-run subtasks to sub-agents.
 ---
 
 # Progressive Task Decomposition
@@ -9,11 +9,10 @@ Treat the current task as a node in an execution tree. Do not build the entire t
 
 ## Core Logic
 
-1. Analyze the current task and available skills.
-2. Identify subtasks that can be executed independently.
-3. Decompose progressively: only split off subtasks that are ready to run now.
-4. If a subtask only needs a single-step dependency delegate it to a new sub-agent.
-5. Keep tasks that require ongoing coordination in your own scope to maintain a clean logical flow.
+1. Analyze the current task goal and available skills. Identify subtasks that can be executed independently.
+2. Decompose progressively: only split off subtasks that are ready to run now.
+3. If a subtask only needs a single-step dependency, use `spawn_agent` delegate it to a new sub-agent.
+4. Keep tasks that require ongoing coordination in your own scope to maintain a clean logical flow.
 
 ## Delegation
 
@@ -23,6 +22,7 @@ When delegating a subtask, provide the sub-agent with a clear, concise, and accu
 
 - A sub-agent may recursively decompose its own subtask if needed.
 - **Depth limit**: If the current depth is one level below the maximum, the sub-agent must be instructed to **ignore this skill** and work only with its assigned capabilities.
+- Current Maximum Depth = 1
 
 ## Sub-Agent Instruction Template
 
@@ -33,7 +33,6 @@ Goal: <objective>
 Allowed skills: <list>
 Dependencies: <what to wait for>
 Stop condition: <explicit signal>
-Position: root/task-A/task-B
-Depth: 2 (depth of task-B)
-Spawning allowed: <yes/no>
+Position: root/<task>/<subtask> (Depth = 2)
+Depth: <current depth>
 ```

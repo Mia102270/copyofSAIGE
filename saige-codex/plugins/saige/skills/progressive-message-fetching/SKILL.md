@@ -9,11 +9,13 @@ Coordinate information flow between agents via filesystem-based asynchronous cha
 
 ## Result Persistence
 
-After completing work, write `result.txt` to `$REPO_ROOT/.mails/path/to/task`, where the path mirrors your position in the task tree (e.g., `.mails/root/task-A/task-B/result.txt`). Include:
+After completing work, write `result.txt` to `$REPO_ROOT/.mails/<task-tree-path>`, where the path mirrors your position in the task tree (e.g., `.mails/root/disk-analysis/scan`). Include:
 
 - A brief description of what you did.
 - A concise summary of key outputs.
 - References to dependencies you used (if any).
+
+For additional artifacts (e.g., images, charts), write them to the same directory with descriptive filenames.
 
 ## Write Permission
 
@@ -29,7 +31,4 @@ After completing work, write `result.txt` to `$REPO_ROOT/.mails/path/to/task`, w
 
 - Do not push context to other agents through tool calls unless strictly necessary.
 - Prefer the file-based channel for all cross-agent information exchange.
-
-## Final Response to Parent
-
 - When responding to your parent agent, return only a concise summary with the task status (e.g., success, failure, terminated).

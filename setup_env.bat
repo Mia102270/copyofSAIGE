@@ -21,7 +21,7 @@ if exist ".venv" (
     echo [INFO] .venv already exists, skipping creation.
 ) else (
     echo [INFO] Creating virtual environment...
-    uv venv
+    uv venv --python 3.13
 )
 
 :: 3. Upgrade pip
