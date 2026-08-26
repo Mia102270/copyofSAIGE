@@ -17,6 +17,8 @@ After completing work, write `result.txt` to `$REPO_ROOT/.mails/<task-tree-path>
 
 For additional artifacts (e.g., images, charts), write them to the same directory with descriptive filenames.
 
+When writing to the target path, check whether the directory exists. If the path already exists, use it as-is. If it does not exist, create the full directory tree before writing the file.
+
 ## Write Permission
 
 - Write only to the `.mails/` path that corresponds to your own task.

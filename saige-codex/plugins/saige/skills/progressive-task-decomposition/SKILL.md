@@ -34,12 +34,11 @@ Allowed skills: <list>
 Dependencies: <what to wait for>
 Stop condition: <explicit signal>
 Position: root/<task>/<subtask>
-Depth: <current depth>
 ```
 
 Note that Position Tracks the agent's location in the execution tree:
 
 Main agent: root (Depth = 0)
-Sub-agent root/<task>
-Sub-sub-agent: root/<task>/<subtask> (Depth = parent_depth + 1)
+Sub-agent root/<task> (Depth = 1)
+Sub-sub-agent: root/<task>/<subtask> (Depth = 2)
 
