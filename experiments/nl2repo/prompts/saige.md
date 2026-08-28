@@ -1,6 +1,6 @@
 # SAIGE prompt template
 
-Status: **v3 after the 2026-08-29 cross-platform import fix**
+Status: **v3**
 
 Use these two SAIGE skills:
 

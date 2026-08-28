@@ -53,9 +53,9 @@ foreach ($requiredFile in @($resolvedTemplate, $resolvedSpecification)) {
 $isVSCodeTerminal = $env:TERM_PROGRAM -eq "vscode"
 if (-not $isVSCodeTerminal -and -not $AllowNonVSCodeTerminal) {
     throw @"
-Formal NL2Repo runs must be launched from a VS Code integrated terminal.
-Open E:\SAIGE\SAIGE in VS Code, create a PowerShell terminal, and run this script there.
-Use -AllowNonVSCodeTerminal only for explicitly labelled infrastructure diagnostics.
+Reproducible runs should be launched from a VS Code integrated PowerShell
+terminal. Set TERM_PROGRAM=vscode or pass -AllowNonVSCodeTerminal when using
+another controlled command-line environment.
 "@
 }
 
@@ -91,9 +91,8 @@ $processInfo.StandardOutputEncoding = $utf8NoBom
 $processInfo.StandardErrorEncoding = $utf8NoBom
 $processInfo.CreateNoWindow = $true
 
-# A CLI launched from Codex Desktop can inherit the parent task's managed
-# permission profile and silently override this experiment's sandbox flags.
-# Formal runs must behave like a standalone CLI process from VS Code.
+# Remove inherited task-context variables so the isolated CODEX_HOME is
+# authoritative for this run.
 $ambientCodexVariables = @(
     $processInfo.Environment.Keys |
         Where-Object { $_ -like "CODEX_*" -and $_ -ne "CODEX_HOME" }

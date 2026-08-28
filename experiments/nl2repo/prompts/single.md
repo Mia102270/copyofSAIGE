@@ -1,6 +1,6 @@
 # Single Agent prompt template
 
-Status: **v3 after the 2026-08-29 cross-platform import fix**
+Status: **v3**
 
 You are completing one NL2Repo-Bench repository-generation task.
 
