@@ -1,0 +1,2 @@
+run_id,task_name,difficulty,method,status,tests_passed,tests_total,pass_rate,input_tokens,output_tokens,cached_tokens,total_tokens,agent_count,duration_seconds,early_stop,environment_error,benchmark_version,saige_commit,prompt_version
+20260829-pyperclip-saige-v4-run,pyperclip,Easy,saige,evaluated,2,2,1.0,2384082,42854,2340224,2426936,1,746.468,false,false,781a1da1ee41fb8edb0bed22f586d69111610edf,217cbd850d256f7ce3f5d733ae34ff4142479a66,v3

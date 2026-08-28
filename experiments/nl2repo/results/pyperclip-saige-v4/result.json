@@ -1,0 +1,23 @@
+{
+  "task": "pyperclip",
+  "method": "saige",
+  "prompt_version": "v3",
+  "official_passed": 2,
+  "official_total": 2,
+  "official_skipped": 90,
+  "official_score_rate": 1.0,
+  "self_tests": "23 passed",
+  "install_exit": 0,
+  "duration_seconds": 746.468,
+  "timed_out": false,
+  "early_controller_stop": true,
+  "stop_reason": "workspace-idle-after-tests",
+  "agent_count": 1,
+  "sub_agents": 0,
+  "input_tokens": 2384082,
+  "output_tokens": 42854,
+  "cached_input_tokens": 2340224,
+  "total_tokens": 2426936,
+  "benchmark_commit": "781a1da1ee41fb8edb0bed22f586d69111610edf",
+  "saige_commit": "217cbd850d256f7ce3f5d733ae34ff4142479a66"
+}

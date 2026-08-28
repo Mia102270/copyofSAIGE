@@ -1,0 +1,6 @@
+source_url=https://github.com/multimodal-art-projection/NL2RepoBench.git
+local_path=E:/SAIGE/NL2RepoBench-official
+download_form=git clone
+commit=781a1da1ee41fb8edb0bed22f586d69111610edf
+verified_task_count=104
+verification_date=2026-08-27

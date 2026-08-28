@@ -1,0 +1,7 @@
+1.10.0
+------
+
+- Implement lazy backend selection for Windows, macOS, Linux, WSL, Cygwin,
+  Qt, X11, Wayland, and Klipper clipboard mechanisms.
+- Add PRIMARY selection support for xclip, xsel, and wl-clipboard.
+- Add PyperclipWindowsException, PyperclipTimeoutException, and CheckedCall.

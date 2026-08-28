@@ -218,7 +218,20 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Experiments
-experiments/
+experiments/*
 
 # Tests
 tests/
+
+# Track the curated NL2Repo experiment package. Keep these rules after the
+# general experiments/tests ignores so generated repository test directories
+# under this package can be archived when explicitly selected.
+!experiments/nl2repo/
+!experiments/nl2repo/**
+experiments/nl2repo/**/__pycache__/
+experiments/nl2repo/**/*.py[codz]
+experiments/nl2repo/**/.pytest_cache/
+experiments/nl2repo/**/.mypy_cache/
+experiments/nl2repo/**/.ruff_cache/
+experiments/nl2repo/**/.venv/
+experiments/nl2repo/**/.env
