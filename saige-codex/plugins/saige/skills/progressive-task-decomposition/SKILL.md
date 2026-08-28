@@ -36,9 +36,9 @@ Stop condition: <explicit signal>
 Position: root/<task>/<subtask>
 ```
 
-Note that Position Tracks the agent's location in the execution tree:
+Note that Position Tracks the agent's location in the execution tree. For example:
 
 Main agent: root (Depth = 0)
-Sub-agent root/<task> (Depth = 1)
-Sub-sub-agent: root/<task>/<subtask> (Depth = 2)
+Sub-agent root/data_analysis (Depth = 1)
+Sub-sub-agent: root/data_analysis/data_fetch (Depth = 2)
 

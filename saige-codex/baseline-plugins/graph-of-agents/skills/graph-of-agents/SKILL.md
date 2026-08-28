@@ -1,29 +1,17 @@
----
-name: graph-of-agents
-description: Leader broadcasts a task to multiple follower agents, collects their independent responses, and synthesizes a final answer. Supports iterative refinement via message passing between leader and followers.
----
-
 # Graph of Agents
 
-Execute multi-agent collaboration using a leader-follower graph architecture. The **leader** (the main session agent) broadcasts the same task to multiple **follower agents**, collects their responses, and synthesizes the final output. Each follower works on the same goal from its own perspective, enabling diverse insights.
+Execute multi-agent collaboration using a leader-follower graph architecture. The leader broadcasts the same task to multiple follower agents, collects their responses, and synthesizes the final output. Each follower works on the same goal from its own perspective, enabling diverse insights.
 
 ## Core Workflow
 
-1. **Broadcast**: Distribute the same task to multiple follower agents.
-2. **Collect Initial Responses**: Wait for each follower's independent output.
-3. **Refinement**: Request clarifications, expansions, or conflict resolution from specific followers.
+1. **Broadcast**: Use `spawn_agent` from `multi_agent_v1` to create multiple follower agents, each receiving the same task.
+2. **Collect Initial Responses**: Use `wait_agent` to collect each follower's independent output.
+3. **Refinement**: Request clarifications, expansions, or conflict resolution from specific followers via `send_input`.
 4. **Synthesize**: Combine all responses into a final answer using pooling strategies.
 
 ## Broadcasting the Task
 
 When spawning each follower, provide the same goal with a self-contained instruction:
-
-```
-Goal: <same task for all followers>
-Context: <shared background information>
-Instruction: <clear, complete task description>
-```
-
 Each follower returns a concise response directly—no file writing is required.
 
 ## Working Directory
@@ -31,10 +19,10 @@ Each follower returns a concise response directly—no file writing is required.
 If the task requires file operations, code execution, or any workspace activity, each follower must operate within its own isolated directory:
 
 ```
-$REPO_ROOT/<agent_nickname>/
+$REPO_ROOT/<subtask_based_name>_<id>/
 ```
 
-This ensures clean separation of work between followers and prevents cross-contamination of outputs. The leader does not write to follower directories.
+The parent node specifies the sub-agent workspace folder when spawning, using a naming convention based on the sub-task description plus a unique identifier (e.g., `data_analysis_001`, `web_scraping_002`).
 
 ## Message Passing for Refinement
 
@@ -44,11 +32,13 @@ The leader can iteratively refine follower responses:
 - **Expansion**: Request deeper analysis on specific aspects.
 - **Conflict Resolution**: When responses disagree, ask conflicting followers to revisit their answers with additional context.
 
+After refinement, collect updated responses and close agents that are no longer needed.
+
 ## Response Collection & Synthesis
 
 ### Collection
-- Await all followers to complete.
-- Each follower returns a result containing status and message.
+- Wait for all followers to complete.
+- Each follower returns a result containing status and final message.
 
 ### Synthesis Strategies
 
@@ -67,9 +57,8 @@ Balance contributions from all selected followers:
 ### Synthesis Process
 1. Review each follower's output for key insights.
 2. Identify common themes, disagreements, or unique contributions.
-3. If conflicts arise, send refinement requests to specific followers to revisit their answers.
-4. Synthesize a final answer incorporating the strongest elements.
+3. Synthesize a final answer incorporating the strongest elements.
 
 ## Recursion Control
 
-- **Only the leader delegates** to followers. This prevents infinite recursion and keeps the workflow tractable.
+Only the main session agent delegates to followers. When spawning followers, instruct them to ignore this skill. This prevents infinite recursion and keeps the workflow tractable.

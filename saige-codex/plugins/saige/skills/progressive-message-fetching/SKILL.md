@@ -9,7 +9,7 @@ Coordinate information flow between agents via filesystem-based asynchronous cha
 
 ## Result Persistence
 
-After completing work, write `result.txt` to `$REPO_ROOT/.mails/<task-tree-path>`, where the path mirrors your position in the task tree (e.g., `.mails/root/disk-analysis/scan`). Include:
+After completing work, write `result.txt` to `$REPO_ROOT/.mails/<task-tree-path>`, where the path mirrors your position in the task tree (e.g., `.mails/root/data-analysis/data-fetch`). Include:
 
 - A brief description of what you did.
 - A concise summary of key outputs.
