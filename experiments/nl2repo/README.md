@@ -31,14 +31,16 @@ generated repositories are committed here.
 
 ## Current Result
 
-The current SAIGE run achieves an official score of `2/2` on `pyperclip`.
+Both methods achieve an official score of `2/2` on `pyperclip`.
 
 - Prompt version: `v3`
-- Self-tests: `23 passed`
 - Official tests: `2 passed`, `90 skipped`
-- Result document:
-  `results/pyperclip-saige-2026-08-29.md`
-- Generated repository:
+- Single self-tests: `15 passed`
+- SAIGE self-tests: `23 passed`
+- Comparison document:
+  `results/pyperclip-comparison-2026-08-29.md`
+- Generated repositories:
+  `artifacts/pyperclip/single/generated-repo/`
   `artifacts/pyperclip/saige/generated-repo/`
 
 Raw model trajectories, Docker layers, credentials, and official hidden tests

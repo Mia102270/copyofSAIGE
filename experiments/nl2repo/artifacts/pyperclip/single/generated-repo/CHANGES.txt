@@ -1,0 +1,7 @@
+1.9.0
+-----
+
+- Add Wayland, KDE Klipper, WSL, and Cygwin clipboard backends.
+- Add Qt clipboard support with qtpy/PyQt5 fallback.
+- Add method-safe callables returned by clipboard initializers.
+- Add a command-line module.
