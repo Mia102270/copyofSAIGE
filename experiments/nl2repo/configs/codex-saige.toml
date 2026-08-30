@@ -1,0 +1,33 @@
+model_provider = "custom"
+model = "deepseek-v4-pro"
+model_reasoning_effort = "medium"
+service_tier = "default"
+model_catalog_json = "cc-switch-model-catalog.json"
+approval_policy = "never"
+default_permissions = ":workspace"
+
+[windows]
+sandbox = "elevated"
+
+[model_providers.custom]
+name = "deepseek"
+base_url = "http://127.0.0.1:15721/v1"
+wire_api = "responses"
+requires_openai_auth = true
+
+[skills]
+include_instructions = true
+
+[skills.bundled]
+enabled = false
+
+[features]
+multi_agent = true
+plugins = false
+apps = false
+remote_plugin = false
+recommended_plugins = false
+browser_use = false
+browser_use_external = false
+in_app_browser = false
+image_generation = false

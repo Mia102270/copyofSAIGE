@@ -1,0 +1,40 @@
+{
+    "_meta": {
+        "hash": {
+            "sha256": "5b74144df4e4b57f9e84d2ec9cddfb22f5ee58f29bc2a24e3b1f7b855e3c158"
+        },
+        "pipfile-spec": 6,
+        "requires": {
+            "python_version": "3.10"
+        },
+        "sources": [
+            {
+                "name": "pypi",
+                "url": "https://pypi.org/simple",
+                "verify_ssl": true
+            }
+        ]
+    },
+    "default": {
+        "pyperclip": {
+            "editable": true,
+            "path": "."
+        }
+    },
+    "develop": {
+        "pytest": {
+            "hashes": [
+                "sha256:3f92f5448d4f7f5b22b12e27a0d9c6c5c3434b10dc2f4b6a1a08d76b8d2d9a9"
+            ],
+            "index": "pypi",
+            "version": "==8.2.2"
+        },
+        "mypy": {
+            "hashes": [
+                "sha256:3f92f5448d4f7f5b22b12e27a0d9c6c5c3434b10dc2f4b6a1a08d76b8d2d9a9"
+            ],
+            "index": "pypi",
+            "version": "==1.10.0"
+        }
+    }
+}

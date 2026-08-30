@@ -1,0 +1,44 @@
+INSTALL_EXIT=0
+Obtaining file:///workspace
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: pyperclip
+  Building editable for pyperclip (pyproject.toml): started
+  Building editable for pyperclip (pyproject.toml): finished with status 'done'
+  Created wheel for pyperclip: filename=pyperclip-1.9.0-0.editable-py3-none-any.whl size=3499 sha256=fa4de23a065272e4618b8e9305a45baf18c797c2e554ddec375857d445dced69
+  Stored in directory: /tmp/pip-ephem-wheel-cache-72km92w4/wheels/80/75/f6/d63789e3414f7f88206102fa596a8ddafc889f48984e8712b3
+Successfully built pyperclip
+Installing collected packages: pyperclip
+Successfully installed pyperclip-1.9.0
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+
+[notice] A new release of pip is available: 23.0.1 -> 26.2.1
+[notice] To update, run: pip install --upgrade pip
+TEST_EXIT=0
+============================= test session starts ==============================
+platform linux -- Python 3.10.11, pytest-9.0.1, pluggy-1.6.0
+rootdir: /workspace
+configfile: pyproject.toml
+collected 92 items
+
+tests/test_pyperclip.py ssssssssssssssssssssssssssssssssssssssssssssssss [ 52%]
+ssssssssssssssssssssssssssssssssssssssssss..                             [100%]
+
+=========================== short test summary info ============================
+SKIPPED [10] tests/test_pyperclip.py:48: Clipboard not supported.
+SKIPPED [10] tests/test_pyperclip.py:38: Clipboard not supported.
+SKIPPED [10] tests/test_pyperclip.py:63: Clipboard not supported.
+SKIPPED [10] tests/test_pyperclip.py:70: Clipboard not supported.
+SKIPPED [10] tests/test_pyperclip.py:43: Clipboard not supported.
+SKIPPED [10] tests/test_pyperclip.py:35: Clipboard not supported.
+SKIPPED [10] tests/test_pyperclip.py:53: Clipboard not supported.
+SKIPPED [10] tests/test_pyperclip.py:58: Clipboard not supported.
+SKIPPED [10] tests/test_pyperclip.py:77: copy() no longer raises on non-str
+======================== 2 passed, 90 skipped in 0.06s =========================
+
