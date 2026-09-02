@@ -1,6 +1,6 @@
 # SAIGE prompt template
 
-Status: **v3**
+Status: **v6**
 
 Use these two SAIGE skills:
 
@@ -22,14 +22,36 @@ after partial work. Stop only when the implementation is complete or a genuine
 terminal blocker prevents further progress; if blocked, report the blocker
 precisely.
 
-After understanding the specification, create a sub-agent only when a subtask
-has clear inputs and can be executed independently now. Suitable opportunities
-may arise during independent module implementation or isolated diagnosis, but
-do not pre-build a complete topology and do not create agents merely to reach a
-target count. The root agent owns integration, conflict resolution, final
-self-checks, and completion. Maximum recursive depth is 1: sub-agents must not
-create further agents. Persist and retrieve sub-agent results according to
-`progressive-message-fetching`.
+Before editing the repository, verify that an agent-creation tool such as
+`spawn_agent` is actually present in the current session. Do not infer availability
+from a configuration flag or from the presence of a skill. If no such tool is
+available, write `.mails/root/result.txt` with `Status: failure` and a precise
+capability diagnosis, then stop without implementing the repository. Such a run is
+invalid as a SAIGE observation and must never silently degrade to Single.
+
+After understanding the specification, follow the skills' contract-first flow:
+create one read-only contract agent from the original specification before
+editing source files. Its independent API, behavior, installation, and risk
+checklist is the minimum real-agent SAIGE treatment. Then delegate additional
+work only when it is a ready, high-value, independently verifiable subtask with
+explicit path ownership. Do not use trivial documentation, metadata, or a lone
+test command as a substitute for meaningful decomposition.
+
+The root owns architecture, integration, conflict resolution, and the final
+repository-wide gate. A child success is not repository completion. Maximum
+recursive depth is 1: sub-agents must not create further agents. Persist,
+inspect, and integrate results according to `progressive-message-fetching`.
+
+Maintain a contract coverage matrix from the independent contract result. For
+installable Python repositories, use a read-only packaging reviewer after
+integration. For behavior-heavy work, prefer an independent contract reviewer
+over shallow module splitting when it can challenge public API, state, error,
+and compatibility assumptions. Cluster failures by shared root cause before
+editing and validate the minimal cause before rerunning the full gate.
+Reviewer reports under `.mails` must remain small and textual. Put virtual
+environments, extracted artifacts, copied workspaces, caches, and test sandboxes
+in an operating-system temporary directory outside the repository, and remove
+them after the check.
 
 ## Python API compatibility
 
@@ -53,11 +75,13 @@ that importing any submodule is safe on unsupported platforms.
 ## Cleanup and stopping
 
 Do not recursively delete generated cache, build, egg-info, or temporary
-install directories at the end of the task; leave them in place. After the
-implementation and reasonable self-checks pass, write the SAIGE result and stop
-promptly. Avoid prolonged hidden-test speculation or repeated destructive
-cleanup attempts. Once the install check and `pytest` self-checks pass, do not
-make further tool calls; write the final status and end the turn immediately.
+install directories at the end of the task; leave them in place. After
+implementation, run the artifact-based clean installation and outside-
+repository import checks in the integration gate defined by
+`progressive-message-fetching`, reconcile it with the independent contract,
+and write the structured root result. Avoid prolonged hidden-test speculation
+or repeated destructive cleanup attempts. Once the integration gate passes,
+write the final status and end the turn immediately.
 
 ## Task specification
 

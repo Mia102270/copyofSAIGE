@@ -13,7 +13,8 @@
 
 - Model: DeepSeek-V4-Pro
 - Model adapter: CC Switch routing proxy
-- Codex wire API: Responses
+- Codex wire API: Responses (CC Switch routes the upstream provider through a
+  Chat Completions-compatible model configuration)
 - Codex CLI: `0.150.0-alpha.8`
 - SAIGE recursive depth: `1`
 - SAIGE skills:
@@ -23,6 +24,12 @@
 The frozen Codex profiles are available in this directory. They assume a local
 CC Switch adapter at `http://127.0.0.1:15721/v1`; adapt the route and model
 catalog path when running in another environment.
+
+NL2RepoBench is a long-horizon benchmark and the frozen upstream configuration
+does not prescribe a task wall-clock limit. The local Codex runner therefore
+defaults to unlimited generation time (`-MaxDurationSeconds 0`). A positive
+limit may be supplied only for an experiment that explicitly defines one; the
+same policy must be used for Single and SAIGE within a comparison.
 
 ## Evaluation
 

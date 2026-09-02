@@ -1,6 +1,6 @@
 model_provider = "custom"
 model = "deepseek-v4-pro"
-model_reasoning_effort = "medium"
+model_reasoning_effort = "high"
 service_tier = "default"
 model_catalog_json = "cc-switch-model-catalog.json"
 approval_policy = "never"
@@ -23,6 +23,7 @@ enabled = false
 
 [features]
 multi_agent = true
+multi_agent_v2 = false
 plugins = false
 apps = false
 remote_plugin = false
@@ -31,3 +32,9 @@ browser_use = false
 browser_use_external = false
 in_app_browser = false
 image_generation = false
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 3
+default_subagent_model = "deepseek-v4-pro"
+default_subagent_reasoning_effort = "high"
